@@ -138,10 +138,13 @@ MonoBehaviour:
   - {fileID: 5200619071995573115}
   _hitFlashDuration: 0.09
   _knockbackDamping: 14
+  _strideRate: 1.27
+  _strideHeight: 0.25
+  _strideGroundShare: 0.3
+  _stridePulse: 1
+  _strideSquash: 0.15
   _targetPlayer: {fileID: 0}
   _inkBallPrefab: {fileID: 1584746289563091294, guid: ba3f351dbcb3fd14d939234590e62c43, type: 3}
   _preferredRange: 6
   _detectionRange: 16
-  _hopFrequency: 4
-  _hopHeight: 0.25
   _contactCooldown: 0.8

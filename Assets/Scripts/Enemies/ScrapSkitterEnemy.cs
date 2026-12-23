@@ -95,16 +95,22 @@ namespace LostInFolds.Enemies
 
         private void UpdateApproach(Vector3 toPlayer, float distance, float dt)
         {
-            transform.localScale = Vector3.Lerp(transform.localScale, _baseScale, Mathf.Clamp01(12f * dt));
-
+            float speed = _statsConfig != null ? _statsConfig.MoveSpeed : 4.2f;
             if (distance > _detectionRange || distance <= 0.001f)
             {
+                FinishStride(transform.forward, speed, _baseScale, dt);
                 return;
             }
 
             Vector3 forward = toPlayer / distance;
             if (distance <= _lungeTriggerRange)
             {
+                if (IsMidStride)
+                {
+                    FinishStride(transform.forward, speed, _baseScale, dt);
+                    return;
+                }
+
                 _lungeDirection = forward;
                 _state = SkitterState.Telegraph;
                 _stateTimer = GetTelegraphSeconds();
@@ -116,9 +122,7 @@ namespace LostInFolds.Enemies
             Vector3 right = new Vector3(-forward.z, 0f, forward.x);
             float zigzag = Mathf.Sin(Time.time * _zigzagFrequency + _phaseOffset) * _zigzagAmplitude;
             Vector3 moveDir = (forward + right * zigzag).normalized;
-            float speed = _statsConfig != null ? _statsConfig.MoveSpeed : 4.2f;
-
-            transform.position += moveDir * (speed * dt);
+            MoveInStrides(moveDir, speed, _baseScale, dt);
             transform.rotation = Quaternion.LookRotation(moveDir, Vector3.up);
         }
 
@@ -141,7 +145,8 @@ namespace LostInFolds.Enemies
         {
             _stateTimer -= dt;
             float baseSpeed = _statsConfig != null ? _statsConfig.MoveSpeed : 4.2f;
-            transform.position += _lungeDirection * (baseSpeed * _lungeSpeedMultiplier * dt);
+            float punch = GetBurstSpeedFactor(1f - _stateTimer / _lungeDuration);
+            transform.position += _lungeDirection * (baseSpeed * _lungeSpeedMultiplier * punch * dt);
 
             if (_stateTimer <= 0f)
             {

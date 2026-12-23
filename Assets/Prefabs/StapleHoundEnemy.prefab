@@ -63,8 +63,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 1, y: 2.7692308, z: 1}
+  m_Center: {x: 0, y: 0.8846154, z: 0}
 --- !u!23 &6912518998291103458
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -138,6 +138,11 @@ MonoBehaviour:
   - {fileID: 4280207100889154859}
   _hitFlashDuration: 0.09
   _knockbackDamping: 14
+  _strideRate: 2.2
+  _strideHeight: 0.16
+  _strideGroundShare: 0.35
+  _stridePulse: 0.5
+  _strideSquash: 0.1
   _targetPlayer: {fileID: 0}
   _detectionRange: 16
   _chargeTriggerRange: 7

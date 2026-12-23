@@ -14,8 +14,6 @@ namespace LostInFolds.Enemies
         [SerializeField] private Projectile _inkBallPrefab;
         [SerializeField] private float _preferredRange = 6f;
         [SerializeField] private float _detectionRange = 16f;
-        [SerializeField] private float _hopFrequency = 4f;
-        [SerializeField] private float _hopHeight = 0.25f;
         [SerializeField] private float _contactCooldown = 0.8f;
 
         private float _attackCooldownRemaining;
@@ -24,7 +22,6 @@ namespace LostInFolds.Enemies
         private bool _isTelegraphing;
         private Vector3 _telegraphDirection = Vector3.forward;
         private Vector3 _baseScale;
-        private float _baseY;
 
         public void SetTargetPlayer(Transform player)
         {
@@ -34,7 +31,6 @@ namespace LostInFolds.Enemies
         protected override void Awake()
         {
             base.Awake();
-            _baseY = transform.position.y;
             _baseScale = transform.localScale;
 
             if (_targetPlayer == null)
@@ -73,35 +69,30 @@ namespace LostInFolds.Enemies
                 return;
             }
 
-            transform.localScale = Vector3.Lerp(transform.localScale, _baseScale, Mathf.Clamp01(10f * dt));
-
             Vector3 toPlayer = _targetPlayer.position - transform.position;
             toPlayer.y = 0f;
             float distance = toPlayer.magnitude;
 
+            float moveSpeed = _statsConfig != null ? _statsConfig.MoveSpeed : 2f;
             if (distance > _detectionRange || distance <= 0.001f)
             {
+                FinishStride(transform.forward, moveSpeed, _baseScale, dt);
                 return;
             }
 
             Vector3 direction = toPlayer / distance;
             transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
 
-            float moveSpeed = _statsConfig != null ? _statsConfig.MoveSpeed : 2f;
             if (distance > _preferredRange)
             {
-                Vector3 nextPosition = transform.position + direction * (moveSpeed * dt);
-                nextPosition.y = _baseY + Mathf.Abs(Mathf.Sin(Time.time * _hopFrequency)) * _hopHeight;
-                transform.position = nextPosition;
+                MoveInStrides(direction, moveSpeed, _baseScale, dt);
             }
             else
             {
-                Vector3 pos = transform.position;
-                pos.y = _baseY;
-                transform.position = pos;
+                FinishStride(direction, moveSpeed, _baseScale, dt);
             }
 
-            if (_attackCooldownRemaining <= 0f)
+            if (_attackCooldownRemaining <= 0f && !IsMidStride)
             {
                 StartTelegraph(direction);
             }

@@ -29,6 +29,21 @@ namespace LostInFolds.Enemies
         [SerializeField] private float _hitFlashDuration = 0.09f;
         [SerializeField] private float _knockbackDamping = 14f;
 
+        [Header("Stride (root motion)")]
+        [Tooltip("Steps, hops or bounds per second. Average speed stays the stats' Move Speed.")]
+        [SerializeField, Min(0.1f)] private float _strideRate = 2f;
+        [SerializeField, Min(0f)] private float _strideHeight = 0.15f;
+        [Tooltip("Part of each stride spent on the ground.")]
+        [SerializeField, Range(0.05f, 0.9f)] private float _strideGroundShare = 0.35f;
+        [Tooltip("1 = moves only while in the air, 0 = constant speed.")]
+        [SerializeField, Range(0f, 1f)] private float _stridePulse = 0.5f;
+        [Tooltip("How much the body is pressed down on landing.")]
+        [SerializeField, Range(0f, 0.5f)] private float _strideSquash = 0.12f;
+
+        private StrideMotion _stride;
+        private float _groundY;
+        private float _feetBelowPivot;
+        private float _restScaleY = 1f;
         private RunStateMachine _runStateMachine;
         private float _currentHealth;
         private bool _isAlive = true;
@@ -103,6 +118,85 @@ namespace LostInFolds.Enemies
             }
 
             CacheOriginalColors();
+            _stride = new StrideMotion(_strideRate, _strideGroundShare, _stridePulse);
+            _stride.SetPhase(Random.value * _strideGroundShare);
+        }
+
+        protected virtual void Start()
+        {
+            // Spawn points are at the player's pivot height, so measure where this body's own feet are.
+            _groundY = FindGroundBelow();
+            _restScaleY = transform.localScale.y;
+            float lowest = transform.position.y;
+            foreach (Renderer body in _renderers)
+            {
+                if (body != null)
+                {
+                    lowest = Mathf.Min(lowest, body.bounds.min.y);
+                }
+            }
+
+            _feetBelowPivot = transform.position.y - lowest;
+            StandOnGround();
+        }
+
+        private void LateUpdate()
+        {
+            StandOnGround();
+        }
+
+        /// <summary>Keeps the feet on the floor while the body stretches, crouches or hops.</summary>
+        private void StandOnGround()
+        {
+            Vector3 position = transform.position;
+            position.y = _groundY + _stride.Lift * _strideHeight + _feetBelowPivot * transform.localScale.y / _restScaleY;
+            transform.position = position;
+        }
+
+        private float FindGroundBelow()
+        {
+            const float SearchDistance = 5f;
+            float ground = float.NegativeInfinity;
+            foreach (RaycastHit hit in Physics.RaycastAll(
+                transform.position, Vector3.down, SearchDistance, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.GetComponentInParent<IDamageable>() == null)
+                {
+                    ground = Mathf.Max(ground, hit.point.y);
+                }
+            }
+
+            return float.IsNegativeInfinity(ground) ? transform.position.y : ground;
+        }
+
+        protected bool IsMidStride => _stride.IsAirborne;
+
+        /// <summary>Moves one frame along the ground in strides; travel, height and squash come from the same cycle.</summary>
+        protected void MoveInStrides(Vector3 direction, float speed, Vector3 baseScale, float dt)
+        {
+            ShowStride(direction * _stride.Advance(dt, speed), baseScale);
+        }
+
+        /// <summary>Lands the current stride before standing still, so stopping never snaps the body to the ground.</summary>
+        protected void FinishStride(Vector3 direction, float speed, Vector3 baseScale, float dt)
+        {
+            ShowStride(direction * _stride.Settle(dt, speed), baseScale);
+        }
+
+        private void ShowStride(Vector3 travel, Vector3 baseScale)
+        {
+            transform.position += travel;
+
+            float squash = _stride.Squash * _strideSquash;
+            transform.localScale = new Vector3(
+                baseScale.x * (1f + squash * 0.5f), baseScale.y * (1f - squash), baseScale.z * (1f + squash * 0.5f));
+        }
+
+        /// <summary>Burst movement that leaves fast and slows down; covers the same distance as constant speed.</summary>
+        protected static float GetBurstSpeedFactor(float progress)
+        {
+            const float Punch = 0.35f;
+            return 1f + Punch * (1f - 2f * Mathf.Clamp01(progress));
         }
 
         protected virtual void Update()

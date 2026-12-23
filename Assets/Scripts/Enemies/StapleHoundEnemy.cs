@@ -92,10 +92,10 @@ namespace LostInFolds.Enemies
 
         private void UpdateChase(Vector3 toPlayer, float distance, float dt)
         {
-            transform.localScale = Vector3.Lerp(transform.localScale, _baseScale, Mathf.Clamp01(10f * dt));
-
+            float speed = _statsConfig != null ? _statsConfig.MoveSpeed : 2.8f;
             if (distance > _detectionRange || distance <= 0.001f)
             {
+                FinishStride(transform.forward, speed, _baseScale, dt);
                 return;
             }
 
@@ -104,6 +104,12 @@ namespace LostInFolds.Enemies
 
             if (distance <= _chargeTriggerRange)
             {
+                if (IsMidStride)
+                {
+                    FinishStride(forward, speed, _baseScale, dt);
+                    return;
+                }
+
                 _chargeDirection = forward;
                 _state = HoundState.Telegraph;
                 _stateTimer = GetTelegraphSeconds();
@@ -111,8 +117,7 @@ namespace LostInFolds.Enemies
                 return;
             }
 
-            float speed = _statsConfig != null ? _statsConfig.MoveSpeed : 2.8f;
-            transform.position += forward * (speed * dt);
+            MoveInStrides(forward, speed, _baseScale, dt);
         }
 
         private void UpdateTelegraph(float dt)
@@ -134,7 +139,8 @@ namespace LostInFolds.Enemies
         {
             _stateTimer -= dt;
             float baseSpeed = _statsConfig != null ? _statsConfig.MoveSpeed : 2.8f;
-            transform.position += _chargeDirection * (baseSpeed * _chargeSpeedMultiplier * dt);
+            float punch = GetBurstSpeedFactor(1f - _stateTimer / _chargeDuration);
+            transform.position += _chargeDirection * (baseSpeed * _chargeSpeedMultiplier * punch * dt);
 
             if (_stateTimer <= 0f)
             {
