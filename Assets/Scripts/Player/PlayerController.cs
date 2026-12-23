@@ -1,0 +1,226 @@
+using LostInFolds.Combat;
+using LostInFolds.Core;
+using LostInFolds.Data;
+using LostInFolds.Village;
+using UnityEngine;
+
+namespace LostInFolds.Player
+{
+    /// <summary>
+    /// 2.5D XZ-plane movement controller for Kimi.
+    /// Constant MoveSpeed (no sprint/stamina), Space dodge dash with i-frames and cooldown upgrade,
+    /// melee slow multiplier during RulerSlash, and smooth free-aim facing toward the mouse ground plane.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public class PlayerController : MonoBehaviour
+    {
+        [SerializeField] private GameTuningConfig _tuningConfig;
+        [SerializeField] private PlayerInputReader _inputReader;
+        [SerializeField] private PauseController _pauseController;
+        [SerializeField] private VillageManager _villageManager;
+        [SerializeField] private RulerSlash _rulerSlash;
+        [SerializeField] private Camera _aimCamera;
+        [SerializeField] private float _turnSpeedDegrees = 720f;
+        [SerializeField] private float _gravity = -20f;
+
+        private CharacterController _characterController;
+        private Vector3 _dodgeDirection = Vector3.forward;
+        private Vector3 _aimDirection = Vector3.forward;
+        private float _dodgeTimeRemaining;
+        private float _iFrameTimeRemaining;
+        private float _dodgeCooldownRemaining;
+        private float _verticalVelocity;
+
+        public bool IsDodging => _dodgeTimeRemaining > 0f;
+        public bool IsInvulnerable => _iFrameTimeRemaining > 0f;
+        public Vector3 AimDirection => _aimDirection;
+        public bool CanDodge => _dodgeTimeRemaining <= 0f && _dodgeCooldownRemaining <= 0f;
+
+        private void Awake()
+        {
+            _characterController = GetComponent<CharacterController>();
+
+            if (_inputReader == null)
+            {
+                _inputReader = GetComponent<PlayerInputReader>();
+            }
+
+            if (_rulerSlash == null)
+            {
+                _rulerSlash = GetComponent<RulerSlash>();
+            }
+
+            if (_aimCamera == null)
+            {
+                _aimCamera = Camera.main;
+            }
+        }
+
+        private void Update()
+        {
+            if (_pauseController != null && _pauseController.IsPaused)
+            {
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            UpdateTimers(dt);
+            UpdateAimDirection();
+
+            if (_inputReader != null && _inputReader.DodgePressedThisFrame && CanDodge)
+            {
+                StartDodge();
+            }
+
+            Vector3 horizontalVelocity = ComputeHorizontalVelocity();
+            ApplyGravity(dt);
+
+            Vector3 motion = horizontalVelocity;
+            motion.y = _verticalVelocity;
+            _characterController.Move(motion * dt);
+
+            UpdateFacing(dt);
+        }
+
+        public void ResetState(Vector3 spawnPosition)
+        {
+            _dodgeTimeRemaining = 0f;
+            _iFrameTimeRemaining = 0f;
+            _dodgeCooldownRemaining = 0f;
+            _verticalVelocity = 0f;
+
+            bool wasEnabled = _characterController.enabled;
+            _characterController.enabled = false;
+            transform.position = spawnPosition;
+            _characterController.enabled = wasEnabled;
+        }
+
+        private void UpdateTimers(float dt)
+        {
+            if (_dodgeTimeRemaining > 0f)
+            {
+                _dodgeTimeRemaining = Mathf.Max(0f, _dodgeTimeRemaining - dt);
+            }
+
+            if (_iFrameTimeRemaining > 0f)
+            {
+                _iFrameTimeRemaining = Mathf.Max(0f, _iFrameTimeRemaining - dt);
+            }
+
+            if (_dodgeCooldownRemaining > 0f)
+            {
+                _dodgeCooldownRemaining = Mathf.Max(0f, _dodgeCooldownRemaining - dt);
+            }
+        }
+
+        private void StartDodge()
+        {
+            float duration = _tuningConfig != null ? _tuningConfig.DodgeDuration : 0.25f;
+            float iFrames = _tuningConfig != null ? _tuningConfig.DodgeIFrames : 0.2f;
+            float baseCooldown = _tuningConfig != null ? _tuningConfig.DodgeCooldown : 0.6f;
+            float cooldownMultiplier = _villageManager != null ? _villageManager.GetDodgeCooldownMultiplier() : 1f;
+
+            Vector2 move = _inputReader != null ? _inputReader.MoveInput : Vector2.zero;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                _dodgeDirection = new Vector3(move.x, 0f, move.y).normalized;
+            }
+            else if (_aimDirection.sqrMagnitude > 0.01f)
+            {
+                _dodgeDirection = _aimDirection.normalized;
+            }
+            else
+            {
+                _dodgeDirection = transform.forward;
+            }
+
+            _dodgeTimeRemaining = duration;
+            _iFrameTimeRemaining = iFrames;
+            _dodgeCooldownRemaining = baseCooldown * cooldownMultiplier;
+        }
+
+        private Vector3 ComputeHorizontalVelocity()
+        {
+            if (_dodgeTimeRemaining > 0f)
+            {
+                float duration = _tuningConfig != null && _tuningConfig.DodgeDuration > 0f ? _tuningConfig.DodgeDuration : 0.25f;
+                float distance = _tuningConfig != null ? _tuningConfig.DodgeDistance : 3f;
+                float dodgeSpeed = distance / duration;
+                return _dodgeDirection * dodgeSpeed;
+            }
+
+            Vector2 move = _inputReader != null ? _inputReader.MoveInput : Vector2.zero;
+            Vector3 moveDirection = new Vector3(move.x, 0f, move.y);
+            if (moveDirection.sqrMagnitude > 1f)
+            {
+                moveDirection.Normalize();
+            }
+
+            float speed = _tuningConfig != null ? _tuningConfig.MoveSpeed : 5f;
+            if (_rulerSlash != null && _rulerSlash.IsSlashing)
+            {
+                float meleePenalty = _tuningConfig != null ? _tuningConfig.MeleeSpeedMultiplier : 0.7f;
+                speed *= meleePenalty;
+            }
+
+            return moveDirection * speed;
+        }
+
+        private void ApplyGravity(float dt)
+        {
+            if (_characterController.isGrounded && _verticalVelocity < 0f)
+            {
+                _verticalVelocity = -2f;
+            }
+            else
+            {
+                _verticalVelocity += _gravity * dt;
+            }
+        }
+
+        private void UpdateAimDirection()
+        {
+            if (_inputReader == null)
+            {
+                return;
+            }
+
+            if (_aimCamera == null)
+            {
+                _aimCamera = Camera.main;
+            }
+
+            if (_aimCamera == null)
+            {
+                return;
+            }
+
+            Ray ray = _aimCamera.ScreenPointToRay(_inputReader.MouseScreenPosition);
+            Plane groundPlane = new Plane(Vector3.up, new Vector3(0f, transform.position.y, 0f));
+
+            if (groundPlane.Raycast(ray, out float enterDistance))
+            {
+                Vector3 targetPoint = ray.GetPoint(enterDistance);
+                Vector3 flatDelta = targetPoint - transform.position;
+                flatDelta.y = 0f;
+
+                if (flatDelta.sqrMagnitude > 0.001f)
+                {
+                    _aimDirection = flatDelta.normalized;
+                }
+            }
+        }
+
+        private void UpdateFacing(float dt)
+        {
+            Vector3 desiredForward = _dodgeTimeRemaining > 0f ? _dodgeDirection : _aimDirection;
+            if (desiredForward.sqrMagnitude <= 0.001f)
+            {
+                return;
+            }
+
+            Quaternion targetRotation = Quaternion.LookRotation(desiredForward, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, _turnSpeedDegrees * dt);
+        }
+    }
+}
