@@ -131,27 +131,8 @@ namespace LostInFolds.Editor
             StripForeignCamerasAndListeners(car2);
 
             RestoreEditCameraState();
-            AnimatorController introController = BuildOrLoadIntroAnimatorController();
-            BuildCinemachineAndVolumeRig(
-                out CinemachineBrain brain,
-                out CinemachineCamera vcamBlackout,
-                out CinemachineBasicMultiChannelPerlin blackoutNoise,
-                out CinemachineCamera vcamCabin3rd,
-                out CinemachineBasicMultiChannelPerlin cabin3rdNoise,
-                out CinemachineCamera vcamFppAction,
-                out CinemachineBasicMultiChannelPerlin fppActionNoise,
-                out CinemachineCamera vcamOutsideCollapse,
-                out CinemachineBasicMultiChannelPerlin collapseNoise,
-                out CinemachineCamera vcamLookPullback,
-                out CinemachineBasicMultiChannelPerlin lookPullbackNoise,
-                out Volume cutsceneVolume,
-                out int prologRendererIndex);
-
-            WireIntroController(
-                car1, jammedDoor, consoleLook, cabinLight, fireLight, pal.HullArmor, introController,
-                brain, vcamBlackout, blackoutNoise, vcamCabin3rd, cabin3rdNoise,
-                vcamFppAction, fppActionNoise, vcamOutsideCollapse, collapseNoise,
-                vcamLookPullback, lookPullbackNoise, cutsceneVolume, prologRendererIndex);
+            BuildBrainAndVolume(out CinemachineBrain brain, out Volume cutsceneVolume, out int prologRendererIndex);
+            WireIntroController(car1, jammedDoor, cabinLight, fireLight, brain, cutsceneVolume, prologRendererIndex);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, PrototypeScenePath);
@@ -882,68 +863,8 @@ namespace LostInFolds.Editor
             cam.enabled = true;
         }
 
-        private static AnimatorController BuildOrLoadIntroAnimatorController()
-        {
-            if (!AssetDatabase.IsValidFolder("Assets/Animations"))
-            {
-                AssetDatabase.CreateFolder("Assets", "Animations");
-            }
-
-            if (System.IO.File.Exists(IntroKimiControllerPath))
-            {
-                AssetDatabase.DeleteAsset(IntroKimiControllerPath);
-            }
-
-            var controller = AnimatorController.CreateAnimatorControllerAtPath(IntroKimiControllerPath);
-            AnimatorStateMachine sm = controller.layers[0].stateMachine;
-
-            void AddClipState(string stateName, string clipName, bool isDefault = false)
-            {
-                AnimationClip clip = LoadUalClip(clipName);
-                AnimatorState st = sm.AddState(stateName);
-                st.motion = clip;
-                if (isDefault) sm.defaultState = st;
-            }
-
-            AddClipState("Idle", "Armature|Idle_Loop", true);
-            AddClipState("Walk", "Armature|Walk_Loop");
-            AddClipState("KneelFloor", "Armature|Fixing_Kneeling");
-            AddClipState("CollapseFall", "Armature|Death01");
-            AddClipState("CrouchRecover", "Armature|Crouch_Idle_Loop");
-            AddClipState("PushDoor", "Armature|Push_Loop");
-            AddClipState("HitFlinch", "Armature|Hit_Head");
-
-            EditorUtility.SetDirty(controller);
-            AssetDatabase.SaveAssets();
-            return controller;
-        }
-
-        private static AnimationClip LoadUalClip(string clipName)
-        {
-            foreach (Object obj in AssetDatabase.LoadAllAssetsAtPath(Ual1FbxPath))
-            {
-                if (obj is AnimationClip clip && clip.name == clipName)
-                {
-                    return clip;
-                }
-            }
-
-            Debug.LogWarning($"UAL1 clip '{clipName}' not found at {Ual1FbxPath}");
-            return null;
-        }
-
-        private static void BuildCinemachineAndVolumeRig(
+        private static void BuildBrainAndVolume(
             out CinemachineBrain brain,
-            out CinemachineCamera vcamBlackout,
-            out CinemachineBasicMultiChannelPerlin blackoutNoise,
-            out CinemachineCamera vcamCabin3rd,
-            out CinemachineBasicMultiChannelPerlin cabin3rdNoise,
-            out CinemachineCamera vcamFppAction,
-            out CinemachineBasicMultiChannelPerlin fppActionNoise,
-            out CinemachineCamera vcamOutsideCollapse,
-            out CinemachineBasicMultiChannelPerlin collapseNoise,
-            out CinemachineCamera vcamLookPullback,
-            out CinemachineBasicMultiChannelPerlin lookPullbackNoise,
             out Volume cutsceneVolume,
             out int prologRendererIndex)
         {
@@ -951,26 +872,9 @@ namespace LostInFolds.Editor
             brain = cam != null ? (cam.GetComponent<CinemachineBrain>() ?? cam.gameObject.AddComponent<CinemachineBrain>()) : null;
             if (brain != null)
             {
-                brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 0.35f);
+                brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 0.85f);
                 brain.enabled = false;
             }
-
-            GameObject oldVcams = GameObject.Find("StrandedTrainVirtualCameras");
-            if (oldVcams != null)
-            {
-                Object.DestroyImmediate(oldVcams);
-            }
-
-            var rigRoot = new GameObject("StrandedTrainVirtualCameras").transform;
-            var mildNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(MildNoisePath);
-            var strongNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(StrongNoisePath);
-            var shakeNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(ShakeNoisePath);
-
-            vcamBlackout = CreateIntroVcam(rigRoot, "VCam_Intro_FppBlackout", 30, 70f, shakeNoise ?? mildNoise, 1.35f, out blackoutNoise);
-            vcamCabin3rd = CreateIntroVcam(rigRoot, "VCam_Intro_Cabin3rdPerson", 10, 50f, mildNoise, 0.85f, out cabin3rdNoise);
-            vcamFppAction = CreateIntroVcam(rigRoot, "VCam_Intro_FppAction", 10, 65f, shakeNoise ?? strongNoise, 1.85f, out fppActionNoise);
-            vcamOutsideCollapse = CreateIntroVcam(rigRoot, "VCam_Intro_OutsideCollapse", 10, 46f, strongNoise, 1.15f, out collapseNoise);
-            vcamLookPullback = CreateIntroVcam(rigRoot, "VCam_Intro_LookAroundPullback", 10, 42f, mildNoise, 0.80f, out lookPullbackNoise);
 
             GameObject oldVol = GameObject.Find("StrandedCutsceneVolume");
             if (oldVol != null)
@@ -986,33 +890,6 @@ namespace LostInFolds.Editor
             cutsceneVolume.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(SpaceVolumeProfilePath);
 
             prologRendererIndex = ResolvePrologRendererIndex();
-        }
-
-        private static CinemachineCamera CreateIntroVcam(
-            Transform parent,
-            string name,
-            int priority,
-            float fov,
-            NoiseSettings noiseProfile,
-            float noiseFreq,
-            out CinemachineBasicMultiChannelPerlin noise)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-
-            var vcam = go.AddComponent<CinemachineCamera>();
-            vcam.Priority = new PrioritySettings { Enabled = true, Value = priority };
-            var lens = vcam.Lens;
-            lens.FieldOfView = fov;
-            lens.NearClipPlane = 0.08f;
-            lens.FarClipPlane = 1000f;
-            vcam.Lens = lens;
-
-            noise = go.AddComponent<CinemachineBasicMultiChannelPerlin>();
-            noise.NoiseProfile = noiseProfile;
-            noise.AmplitudeGain = 0f;
-            noise.FrequencyGain = noiseFreq;
-            return vcam;
         }
 
         private static int ResolvePrologRendererIndex()
@@ -1043,22 +920,9 @@ namespace LostInFolds.Editor
         private static void WireIntroController(
             Transform car1,
             Transform jammedDoor,
-            Transform consoleLook,
             Light cabinLight,
             Light fireLight,
-            Material accentMat,
-            AnimatorController introController,
             CinemachineBrain brain,
-            CinemachineCamera vcamBlackout,
-            CinemachineBasicMultiChannelPerlin blackoutNoise,
-            CinemachineCamera vcamCabin3rd,
-            CinemachineBasicMultiChannelPerlin cabin3rdNoise,
-            CinemachineCamera vcamFppAction,
-            CinemachineBasicMultiChannelPerlin fppActionNoise,
-            CinemachineCamera vcamOutsideCollapse,
-            CinemachineBasicMultiChannelPerlin collapseNoise,
-            CinemachineCamera vcamLookPullback,
-            CinemachineBasicMultiChannelPerlin lookPullbackNoise,
             Volume cutsceneVolume,
             int prologRendererIndex)
         {
@@ -1068,54 +932,38 @@ namespace LostInFolds.Editor
             var intro = gameSystems.GetComponent<StrandedTrainIntroController>() ?? gameSystems.AddComponent<StrandedTrainIntroController>();
             var player = Object.FindFirstObjectByType<PlayerController>();
             Camera cam = Camera.main;
+            Vector3 meadowStop = new Vector3(6.50f, 13.32f, -15.16f);
+
+            var rig = StrandedTrainTimelineBuilder.BuildIntroTimeline(
+                gameSystems, intro, brain, car1, jammedDoor, player, meadowStop);
 
             var so = new SerializedObject(intro);
+            so.FindProperty("playableDirector").objectReferenceValue = rig.Director;
+            so.FindProperty("playerAnchor").objectReferenceValue = rig.PlayerAnchor;
             so.FindProperty("player").objectReferenceValue = player;
             if (player != null)
             {
                 so.FindProperty("inputReader").objectReferenceValue = player.GetComponent<PlayerInputReader>();
-                so.FindProperty("kimiAnimator").objectReferenceValue = player.GetComponentInChildren<Animator>(true);
                 so.FindProperty("kimiAnimatorView").objectReferenceValue = player.GetComponentInChildren<KimiAnimatorView>(true);
             }
-            so.FindProperty("introAnimatorController").objectReferenceValue = introController;
             so.FindProperty("mainCamera").objectReferenceValue = cam;
             so.FindProperty("followCamera").objectReferenceValue = cam != null ? cam.GetComponent<FollowCameraController>() : null;
             so.FindProperty("cinemachineBrain").objectReferenceValue = brain;
-            so.FindProperty("vcamBlackout").objectReferenceValue = vcamBlackout;
-            so.FindProperty("vcamCabin3rdPerson").objectReferenceValue = vcamCabin3rd;
-            so.FindProperty("vcamFppAction").objectReferenceValue = vcamFppAction;
-            so.FindProperty("vcamOutsideCollapse").objectReferenceValue = vcamOutsideCollapse;
-            so.FindProperty("vcamLookAroundPullback").objectReferenceValue = vcamLookPullback;
-            so.FindProperty("blackoutNoise").objectReferenceValue = blackoutNoise;
-            so.FindProperty("cabin3rdNoise").objectReferenceValue = cabin3rdNoise;
-            so.FindProperty("fppActionNoise").objectReferenceValue = fppActionNoise;
-            so.FindProperty("collapseNoise").objectReferenceValue = collapseNoise;
-            so.FindProperty("lookPullbackNoise").objectReferenceValue = lookPullbackNoise;
+            so.FindProperty("carriageCollider").objectReferenceValue = car1 != null ? car1.GetComponent<BoxCollider>() : null;
+            so.FindProperty("jammedDoorLeaf").objectReferenceValue = jammedDoor;
+            so.FindProperty("cabinEmergencyLight").objectReferenceValue = cabinLight;
+            so.FindProperty("cockpitFireLight").objectReferenceValue = fireLight;
             so.FindProperty("cutscenePostProcessVolume").objectReferenceValue = cutsceneVolume;
             so.FindProperty("cutsceneRendererIndex").intValue = prologRendererIndex;
             so.FindProperty("gameplayRendererIndex").intValue = 0;
-            so.FindProperty("carriageRoot").objectReferenceValue = car1;
-            so.FindProperty("carriageCollider").objectReferenceValue = car1 != null ? car1.GetComponent<BoxCollider>() : null;
-            so.FindProperty("jammedDoorLeaf").objectReferenceValue = jammedDoor;
-            so.FindProperty("cockpitConsoleLookTarget").objectReferenceValue = consoleLook;
-            so.FindProperty("cabinEmergencyLight").objectReferenceValue = cabinLight;
-            so.FindProperty("cockpitFireLight").objectReferenceValue = fireLight;
-            so.FindProperty("doorwayPlayerStart").vector3Value = new Vector3(3.15f, 13.32f, -15.20f);
-            so.FindProperty("meadowPlayerStop").vector3Value = new Vector3(6.50f, 13.32f, -15.16f);
-            so.FindProperty("doorJammedLocalPos").vector3Value = new Vector3(2.14f, -0.32f, 1.45f);
-            so.FindProperty("doorJammedLocalEuler").vector3Value = new Vector3(-2f, 4f, 2f);
+            so.FindProperty("meadowPlayerStop").vector3Value = meadowStop;
             so.FindProperty("doorOpenLocalPos").vector3Value = new Vector3(2.24f, -0.32f, 3.25f);
             so.FindProperty("doorOpenLocalEuler").vector3Value = new Vector3(4f, 14f, -4f);
-            so.FindProperty("handMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(KimiCreamMatPath) ?? AssetDatabase.LoadAssetAtPath<Material>(PaperCreamMatPath);
-            so.FindProperty("cuffMaterial").objectReferenceValue = accentMat;
             so.FindProperty("alarmClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AlarmClipPath);
             so.FindProperty("sparkLoopClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SparkLoopClipPath);
             so.FindProperty("airLeakClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AirLeakClipPath);
-            so.FindProperty("pryBumpClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(DoorBumpClipPath);
             so.FindProperty("doorOpenBurstClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(DoorOpenClipPath);
             so.FindProperty("sparkBurstClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SparkBurstClipPath);
-            so.FindProperty("powerOutageClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(PowerOutageClipPath);
-            so.FindProperty("footstepClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(FootstepClipPath);
             so.FindProperty("suspenseBgmClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SuspenseBgmClipPath);
             so.ApplyModifiedPropertiesWithoutUndo();
         }
