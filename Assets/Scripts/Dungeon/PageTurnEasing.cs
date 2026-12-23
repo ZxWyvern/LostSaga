@@ -18,6 +18,14 @@ namespace LostInFolds.Dungeon
             return t * t * t * (t * (t * 6f - 15f) + 10f);
         }
 
+        /// <summary>A sheet of paper: lifted off gently, then it falls onto the other page instead of hovering above it.</summary>
+        public static float LiftAndFall(float t)
+        {
+            const float LandingSpeed = 1f;
+            t = Clamp01(t);
+            return t * t * ((LandingSpeed - 2f) * t + 3f - LandingSpeed);
+        }
+
         /// <summary>Springs up from 0, passes 1 slightly, then settles exactly on 1.</summary>
         public static float PopUp(float t, float overshoot)
         {
