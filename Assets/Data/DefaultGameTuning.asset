@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56769d3acc333fc43902835c9ad54b5d, type: 3}
+  m_Name: DefaultGameTuning
+  m_EditorClassIdentifier: Assembly-CSharp::LostInFolds.Data.GameTuningConfig
+  moveSpeed: 5
+  meleeSpeedMultiplier: 0.7
+  dodgeDuration: 0.25
+  dodgeIFrames: 0.2
+  dodgeDistance: 3
+  dodgeCooldown: 0.6
+  hitstopDuration: 0.05
+  maxHealth: 100
+  regenDelay: 4
+  regenDuration: 6
+  eraserSecondsPerRoom: 8
+  eraserKillStallSeconds: 2
+  eraserMaxStallPerRoom: 6
+  eraserWarningSeconds: 2
+  pistolDamage: 18
+  pistolFireCooldown: 0.22
+  pistolProjectileSpeed: 18
+  rulerSlashDamage: 20
+  rulerSlashCooldown: 0.45
+  rulerSlashRange: 2.2
+  dodgeUpgradeCooldownMultiplier: 0.8
+  healthUpgradeBonus: 25
+  damageUpgradeMultiplier: 1.25
+  paperPerVillager: 10
