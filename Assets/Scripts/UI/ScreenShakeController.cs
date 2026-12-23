@@ -21,7 +21,6 @@ namespace LostInFolds.UI
         [SerializeField] private Transform targetTransform;
 
         [Header("Trauma & Perlin Shake")]
-        [SerializeField] private float damping = 12f;
         [SerializeField] private float maxOffset = 0.35f;
         [SerializeField] private float traumaDecayRate = 2.6f;
         [SerializeField] private float noiseFrequency = 26f;
