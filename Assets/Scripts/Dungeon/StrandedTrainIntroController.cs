@@ -305,8 +305,8 @@ namespace LostInFolds.Dungeon
                 cockpitFireLight.intensity = _baseFireIntensity * (Mathf.Lerp(0.6f, 1.35f, flicker) + _fireFlashBoost);
             }
 
-            float targetCutoff = _sparkTriggered ? 22000f : Mathf.Lerp(340f, 800f, Mathf.Clamp01((float)tlTime / 2.6f));
-            SetAudioLowPassCutoff(Mathf.MoveTowards(_currentCutoff, targetCutoff, dt * (_sparkTriggered ? 42000f : 350f)));
+            float targetCutoff = _sparkTriggered ? 22000f : Mathf.Lerp(340f, 800f, Mathf.Clamp01((float)tlTime / 4.5f));
+            SetAudioLowPassCutoff(Mathf.MoveTowards(_currentCutoff, targetCutoff, dt * (_sparkTriggered ? 42000f : 320f)));
 
             if (!_shaderSwapped && t >= _nextAlarmBeepTime)
             {
@@ -323,7 +323,7 @@ namespace LostInFolds.Dungeon
 
             if (_bgmSource != null && _bgmSource.isPlaying)
             {
-                float targetBgm = tlTime > 15.2 ? 0.05f : 0.24f;
+                float targetBgm = tlTime > 24.2 ? 0.05f : 0.24f;
                 _bgmSource.volume = Mathf.MoveTowards(_bgmSource.volume, targetBgm, dt * 0.16f);
             }
         }
@@ -351,9 +351,9 @@ namespace LostInFolds.Dungeon
                     _fadeOverlay.color = c;
                     if (_daylightFlashTime >= totalFlash) _daylightFlashActive = false;
                 }
-                else if (tlTime < 1.35)
+                else if (tlTime < 2.20)
                 {
-                    float alpha = 1f - Mathf.SmoothStep(0f, 1f, (float)(tlTime / 1.35));
+                    float alpha = 1f - Mathf.SmoothStep(0f, 1f, (float)(tlTime / 2.20));
                     _fadeOverlay.color = new Color(0.03f, 0.03f, 0.05f, alpha);
                 }
                 else
@@ -364,20 +364,24 @@ namespace LostInFolds.Dungeon
                 }
             }
 
-            // Clean timed subtitles synced to Timeline beats
-            if (tlTime >= 1.1 && tlTime < 3.6)
+            // Clean timed subtitles synced to 27.2s Timeline beats
+            if (tlTime >= 2.4 && tlTime < 6.4)
             {
                 SetSubtitle("...Kepalaku... apa kereta ini baru saja terjatuh?", 1f);
             }
-            else if (tlTime >= 4.4 && tlTime < 7.2)
+            else if (tlTime >= 7.2 && tlTime < 10.2)
             {
-                SetSubtitle("Pintu airlock kanan sedikit terbuka — aku harus keluar!", 1f);
+                SetSubtitle("Sistem kendali hancur... aku harus cari jalan keluar.", 1f);
             }
-            else if (tlTime >= 10.6 && tlTime < 12.8)
+            else if (tlTime >= 11.0 && tlTime < 14.4)
+            {
+                SetSubtitle("Pintu airlock kanan sedikit terbuka — ayo geser pintunya!", 1f);
+            }
+            else if (tlTime >= 18.4 && tlTime < 21.0)
             {
                 SetSubtitle("Ugh... kakiku lemas... syukurlah aku masih hidup.", 1f);
             }
-            else if (tlTime >= 13.0 && tlTime < 15.2)
+            else if (tlTime >= 21.4 && tlTime < 24.0)
             {
                 SetSubtitle("Langit... padang rumput kertas?! Tempat apa ini...?", 1f);
             }
@@ -587,7 +591,7 @@ namespace LostInFolds.Dungeon
             Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             _promptText = CreateHudText(canvasGo.transform, "DoorPrompt", uiFont, 32, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 128f), new Vector2(880f, 64f), WarmCreamColor);
-            _promptText.text = "Tekan [E] — Buka Pintu Airlock";
+            _promptText.text = "Tekan [E] — Geser Pintu Airlock";
             _promptGroup = _promptText.gameObject.AddComponent<CanvasGroup>();
             _promptGroup.alpha = 0f;
 
