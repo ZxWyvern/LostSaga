@@ -12,6 +12,11 @@ Shader "LostInFolds/PaperCharacter"
         _GrainScale("Grain Cells Per Mesh Unit", Float) = 9
         _LightSteps("Light Steps", Range(2, 6)) = 3
         _OutlineWidth("Ink Outline (px at 1080p)", Range(0, 8)) = 2.5
+        _FadedPaperColor("Faded Paper Color (low health)", Color) = (0.957, 0.922, 0.867, 1)
+        _HitFlashColor("Hit Flash Color", Color) = (0.753, 0.224, 0.169, 1)
+        [PerRendererData] _FadeAmount("Health Fade", Range(0, 1)) = 0
+        [PerRendererData] _HitFlashAmount("Hit Flash", Range(0, 1)) = 0
+        [PerRendererData] _DisableFlash("Disable Flash", Float) = 0
     }
 
     SubShader
@@ -35,6 +40,11 @@ Shader "LostInFolds/PaperCharacter"
             float _GrainScale;
             half _LightSteps;
             half _OutlineWidth;
+            half4 _FadedPaperColor;
+            half4 _HitFlashColor;
+            half _FadeAmount;
+            half _HitFlashAmount;
+            half _DisableFlash;
         CBUFFER_END
 
         struct Attributes
@@ -114,7 +124,13 @@ Shader "LostInFolds/PaperCharacter"
                 half steps = max(2.0, round(_LightSteps));
                 light = min(floor(light * steps), steps - 1.0) / (steps - 1.0);
 
+                // Lost health drains the colour, then bleaches the paper (same stages as PaperFadeDiegetic).
+                half luminance = dot(paper, half3(0.299, 0.587, 0.114));
+                paper = lerp(paper, luminance.xxx, _FadeAmount * 0.92);
+                paper = lerp(paper, _FadedPaperColor.rgb, _FadeAmount * 0.75);
+
                 half3 color = paper * lerp(_ShadowTint.rgb, half3(1.0, 1.0, 1.0), light);
+                color = lerp(color, _HitFlashColor.rgb, _HitFlashAmount * (_DisableFlash > 0.5 ? 0.28 : 0.85));
                 return half4(MixFog(color, input.fogCoord), 1.0);
             }
             ENDHLSL

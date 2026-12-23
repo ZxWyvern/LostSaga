@@ -395,25 +395,24 @@ namespace LostInFolds.Player
 
         private void ApplyHealthStage(DiegeticHealthStage stage, float normalizedHealth)
         {
-            // Map 4-stage diegetic HP (SSOT Section 5) to PaperFadeDiegetic _FadeAmount:
-            // Stage 0 (100-76%): 0.0, Stage 1 (75-51%): 0.30, Stage 2 (50-26%): 0.62, Stage 3 (25-1%): 0.92
+            _diegeticFadeAmount = Enum.IsDefined(typeof(DiegeticHealthStage), stage)
+                ? GetFadeAmount(stage)
+                : Mathf.Clamp01(1f - normalizedHealth);
+        }
+
+        /// <summary>How faded the paper looks at each of the 4 diegetic HP stages (SSOT Section 5).</summary>
+        public static float GetFadeAmount(DiegeticHealthStage stage)
+        {
             switch (stage)
             {
-                case DiegeticHealthStage.Full:
-                    _diegeticFadeAmount = 0f;
-                    break;
                 case DiegeticHealthStage.Worn:
-                    _diegeticFadeAmount = 0.30f;
-                    break;
+                    return 0.30f;
                 case DiegeticHealthStage.Pale:
-                    _diegeticFadeAmount = 0.62f;
-                    break;
+                    return 0.62f;
                 case DiegeticHealthStage.Critical:
-                    _diegeticFadeAmount = 0.92f;
-                    break;
+                    return 0.92f;
                 default:
-                    _diegeticFadeAmount = Mathf.Clamp01(1f - normalizedHealth);
-                    break;
+                    return 0f;
             }
         }
 
