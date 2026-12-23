@@ -33,6 +33,13 @@ namespace LostInFolds.Editor
         private const string DataFolder = "Assets/Data";
         private const string MaterialsFolder = "Assets/Materials";
         private const string PrefabsFolder = "Assets/Prefabs";
+        // PrototypeScene's camera (far away, low, narrow lens), turned to look along the gym's +Z and measured from
+        // the player's capsule centre instead of the feet.
+        private static readonly Vector3 CameraOffset = new Vector3(-2.52f, 7.53f, -34.22f);
+        private static readonly Vector3 CameraEuler = new Vector3(13.2f, 4.81f, 1.1f);
+        private static readonly Vector3 PlayerSpawn = new Vector3(0f, 1f, 0f);
+        private const float CameraFieldOfView = 19.7f;
+        private const string KimiPrefabPath = PrefabsFolder + "/KimiVisual.prefab";
         private const string ScenesFolder = "Assets/Scenes";
 
         private const string TuningPath = "Assets/Data/DefaultGameTuning.asset";
@@ -59,7 +66,6 @@ namespace LostInFolds.Editor
             public Material CharcoalInk;
             public Material EditorRed;
             public Material SlateBlue;
-            public Material PlayerFade;
             public Projectile StapleBoltPrefab;
             public PaperDrop PaperDropPrefab;
             public InkBlobEnemy InkBlobPrefab;
@@ -121,7 +127,6 @@ namespace LostInFolds.Editor
                 CharcoalInk = LoadMat("Mat_CharcoalInk", CharcoalInk),
                 EditorRed = LoadMat("Mat_EditorRed", EditorRed),
                 SlateBlue = LoadMat("Mat_SlateBlue", SlateBlue),
-                PlayerFade = LoadMat("Mat_PlayerFade", WarmCream),
                 StapleBoltPrefab = LoadPrefab<Projectile>($"{PrefabsFolder}/StapleBolt.prefab"),
                 PaperDropPrefab = LoadPrefab<PaperDrop>($"{PrefabsFolder}/PaperDrop.prefab"),
                 InkBlobPrefab = LoadPrefab<InkBlobEnemy>($"{PrefabsFolder}/InkBlobEnemy.prefab"),
@@ -166,18 +171,18 @@ namespace LostInFolds.Editor
             lightGo.transform.rotation = Quaternion.Euler(52f, -28f, 0f);
 
             var rigGo = new GameObject("CameraRig");
-            rigGo.transform.position = new Vector3(0f, 12.5f, -8f);
+            rigGo.transform.position = PlayerSpawn + CameraOffset;
             ctx.FollowCamera = rigGo.AddComponent<FollowCameraController>();
 
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             camGo.transform.SetParent(rigGo.transform, false);
             camGo.transform.localPosition = Vector3.zero;
-            camGo.transform.localRotation = Quaternion.Euler(48f, 0f, 0f);
+            camGo.transform.localRotation = Quaternion.Euler(CameraEuler);
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = WarmCream;
-            cam.fieldOfView = 44f;
+            cam.fieldOfView = CameraFieldOfView;
             camGo.AddComponent<AudioListener>();
             camGo.AddComponent<ScreenShakeController>();
             ctx.MainCamera = cam;
@@ -236,7 +241,9 @@ namespace LostInFolds.Editor
 
             // Outer boundary walls
             CreateBlock(gymRoot, "Wall_North", new Vector3(0f, 1.2f, 19f), new Vector3(38.5f, 2.4f, 0.5f), ctx.CardboardTan);
-            CreateBlock(gymRoot, "Wall_South", new Vector3(0f, 1.2f, -19f), new Vector3(38.5f, 2.4f, 0.5f), ctx.CardboardTan);
+            // Stands between the low camera and the player, so it blocks movement without being drawn.
+            GameObject southWall = CreateBlock(gymRoot, "Wall_South", new Vector3(0f, 1.2f, -19f), new Vector3(38.5f, 2.4f, 0.5f), ctx.CardboardTan);
+            southWall.GetComponent<Renderer>().enabled = false;
             CreateBlock(gymRoot, "Wall_East", new Vector3(19f, 1.2f, 0f), new Vector3(0.5f, 2.4f, 38.5f), ctx.CardboardTan);
             CreateBlock(gymRoot, "Wall_West", new Vector3(-19f, 1.2f, 0f), new Vector3(0.5f, 2.4f, 38.5f), ctx.CardboardTan);
 
@@ -373,15 +380,7 @@ namespace LostInFolds.Editor
         {
             var go = new GameObject("Player");
             go.tag = "Player";
-            go.transform.position = new Vector3(0f, 1f, 0f);
-
-            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = "PaperCutoutBody";
-            body.transform.SetParent(go.transform, false);
-            body.transform.localPosition = Vector3.zero;
-            body.transform.localScale = new Vector3(0.75f, 0.9f, 0.25f);
-            Object.DestroyImmediate(body.GetComponent<Collider>());
-            body.GetComponent<Renderer>().sharedMaterial = ctx.PlayerFade;
+            go.transform.position = PlayerSpawn;
 
             var muzzle = new GameObject("MuzzlePoint").transform;
             muzzle.SetParent(go.transform, false);
@@ -403,7 +402,6 @@ namespace LostInFolds.Editor
             var hitstop = go.AddComponent<HitstopController>();
             var pistol = go.AddComponent<StaplePistol>();
             var slash = go.AddComponent<RulerSlash>();
-            var visualFeel = body.AddComponent<PaperFlipAndSquashVisual>();
 
             SetObjField(controller, "_tuningConfig", ctx.Tuning);
             SetObjField(controller, "_inputReader", input);
@@ -441,16 +439,51 @@ namespace LostInFolds.Editor
             SetObjField(slash, "_hitstopController", hitstop);
             SetObjField(slash, "_slashOrigin", slashOrigin);
 
-            SetObjField(visualFeel, "_playerController", controller);
-            SetObjField(visualFeel, "_inputReader", input);
-            SetObjField(visualFeel, "_pauseController", ctx.Pause);
-            SetObjField(visualFeel, "_staplePistol", pistol);
-            SetObjField(visualFeel, "_rulerSlash", slash);
-            SetObjField(visualFeel, "_gameManager", ctx.GameManager);
-            SetObjField(visualFeel, "_accessibilitySettings", ctx.Accessibility);
+            // Same movement feel as PrototypeScene: walk, hold Left Shift to run, short acceleration.
+            var controllerSo = new SerializedObject(controller);
+            controllerSo.FindProperty("_enableWalkRun").boolValue = true;
+            controllerSo.FindProperty("_smoothAcceleration").boolValue = true;
+            controllerSo.ApplyModifiedPropertiesWithoutUndo();
+
+            AttachKimiVisual(go, ctx.MainCamera, ctx.Tuning, ctx.Accessibility, ctx.GameManager);
 
             ctx.Player = controller;
             ctx.PlayerHealth = health;
+        }
+
+        /// <summary>Adds Kimi as the visible body of a player object that already has its movement and combat components.</summary>
+        public static GameObject AttachKimiVisual(
+            GameObject player, Camera viewCamera, GameTuningConfig tuning, AccessibilitySettings accessibility,
+            GameManager gameManager)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(KimiPrefabPath);
+            if (prefab == null)
+            {
+                Debug.LogError("Kimi prefab not found at " + KimiPrefabPath);
+                return null;
+            }
+
+            var kimi = (GameObject)PrefabUtility.InstantiatePrefab(prefab, player.transform);
+            // The prefab's pivot is at the feet, and a CharacterController floats one skin width above the ground.
+            var capsule = player.GetComponent<CharacterController>();
+            kimi.transform.localPosition = capsule.center + Vector3.down * (capsule.height * 0.5f + capsule.skinWidth);
+            kimi.transform.localRotation = Quaternion.identity;
+
+            var controller = player.GetComponent<PlayerController>();
+            var animatorView = kimi.GetComponent<KimiAnimatorView>();
+            SetObjField(animatorView, "_playerController", controller);
+            SetObjField(animatorView, "_tuningConfig", tuning);
+            SetObjField(kimi.GetComponent<PaperBackingView>(), "_viewCamera", viewCamera);
+
+            var combatView = kimi.GetComponent<KimiCombatView>();
+            SetObjField(combatView, "_playerController", controller);
+            SetObjField(combatView, "_playerHealth", player.GetComponent<PlayerHealth>());
+            SetObjField(combatView, "_staplePistol", player.GetComponent<StaplePistol>());
+            SetObjField(combatView, "_rulerSlash", player.GetComponent<RulerSlash>());
+            SetObjField(combatView, "_muzzlePoint", player.transform.Find("MuzzlePoint"));
+            SetObjField(combatView, "_accessibilitySettings", accessibility);
+            SetObjField(combatView, "_gameManager", gameManager);
+            return kimi;
         }
 
         private static void WireCameraAndShake(GymContext ctx)
@@ -462,7 +495,7 @@ namespace LostInFolds.Editor
             SerializedProperty offsetProp = fcSo.FindProperty("followOffset");
             if (offsetProp != null)
             {
-                offsetProp.vector3Value = new Vector3(0f, 12.5f, -8f);
+                offsetProp.vector3Value = CameraOffset;
             }
             fcSo.ApplyModifiedPropertiesWithoutUndo();
 
