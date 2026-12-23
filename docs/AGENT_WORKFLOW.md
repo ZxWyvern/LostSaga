@@ -9,7 +9,26 @@ Agar konteks tetap ringkas dan tidak duplikatif, setiap jenis informasi disimpan
 | **Domain Context / Glossary** | [CONTEXT.md](CONTEXT.md) | Definisi istilah domain, relasi konsep, ambiguitas terbuka |
 | **Plan & Roadmap** | [PLAN.md](PLAN.md) | Jadwal 8 minggu, Tier A/B/C, gerbang keputusan, urutan pangkas, peran, checklist |
 | **Architecture Decision Records** | [adr/README.md](adr/README.md) | Keputusan arsitektur/desain yang sulit dibalik beserta alasannya |
-| **Agent Rules (auto-load)** | [../AGENTS.md](../AGENTS.md) | Aturan keras ringkas di root repo |
+| **Agent Rules (auto-load)** | [../AGENTS.md](../AGENTS.md) | Aturan keras ringkas di root repo (Antigravity & OpenCode) |
+| **Claude Code Rules** | [../CLAUDE.md](../CLAUDE.md) | Import `@AGENTS.md` + daftar skill lokal untuk Claude Code |
+| **Local Skills (cross-tool)** | `.agents/skills/` & `.claude/skills/` | 5 skill lokal khusus *Lost in Folds* |
+
+### Skill Lokal (Antigravity, OpenCode, Claude Code)
+
+| Tool | File Rules | Folder Skill |
+|---|---|---|
+| **Antigravity** | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` |
+| **OpenCode** | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` (sumber kanonis) |
+| **Claude Code** | `CLAUDE.md` (`@AGENTS.md`) | `.claude/skills/<name>/SKILL.md` (mirror dari `.agents/skills/`) |
+
+Daftar skill lokal:
+- `architecture` — menggantikan skill global *Something Below* dengan aturan arsitektur *Lost in Folds* (pure C# domain, `ScriptableObject`, tanpa VContainer, WebGL-safe)
+- `pipeline` — menggantikan skill global *Something Below* dengan target **Unity WebGL**, `URP 17.3`, dan integritas `com.unity.pipeline`/LFS/`.meta`
+- `unity-shaders` — menggantikan skill global *Something Below* dengan palet 2.5D paper-craft, darah diegetic 4 tahap, peringatan Penghapus, dan opsi aksesibilitas
+- `eraser-and-loop` — aturan run loop 2 fase, Penghapus `8 dtk/ruangan` + `+2 dtk/kill`, tombol `P`, dan `RMB` Tebasan Penggaris
+- `unity-verification` — SOP verifikasi kompilasi, console/MCP, EditMode test, Play Mode, dan git hygiene
+
+> Saat memperbarui skill, edit versi kanonis di `.agents/skills/<name>/SKILL.md` lalu salin ke `.claude/skills/<name>/SKILL.md` (menghindari symlink yang rapuh di Windows).
 
 ---
 
