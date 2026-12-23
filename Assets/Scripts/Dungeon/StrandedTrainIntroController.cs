@@ -152,14 +152,16 @@ namespace LostInFolds.Dungeon
                 return;
             }
 
+            player.ResetState(doorwayPlayerStart);
+            if (followCamera != null)
+            {
+                followCamera.SnapToTarget();
+                followCamera.enabled = false;
+            }
+
             _gameplayCamRot = mainCamera.transform.rotation;
             _gameplayFov = mainCamera.fieldOfView;
             _gameplayFollowOffset = mainCamera.transform.position - player.transform.position;
-
-            if (followCamera != null)
-            {
-                followCamera.enabled = false;
-            }
 
             CacheKimiRenderers();
             SetKimiVisible(false);
@@ -174,7 +176,6 @@ namespace LostInFolds.Dungeon
                 inputReader.enabled = false;
             }
 
-            player.ResetState(doorwayPlayerStart);
             SetDoorState(0f, 0f);
             BuildUi();
             BuildFppHands();
@@ -458,19 +459,19 @@ namespace LostInFolds.Dungeon
 
         private void UpdateStepOutAndPullbackPhase(float dt)
         {
-            const float stepDuration = 1.15f;
+            const float stepDuration = 1.65f;
             const float pullbackStart = 0.45f;
-            const float pullbackDuration = 1.45f;
+            const float pullbackDuration = 1.65f;
 
             // Fade cabin alarm & spark audio smoothly as Kimi exits into open air
-            float audioFade = 1f - Mathf.Clamp01(_phaseElapsed / 1.35f);
+            float audioFade = 1f - Mathf.Clamp01(_phaseElapsed / 1.45f);
             if (_fireSparkSource != null) _fireSparkSource.volume = 0.42f * audioFade;
             if (_airLeakSource != null) _airLeakSource.volume = 0.35f * audioFade;
 
             Vector3 flatTarget = new Vector3(meadowPlayerStop.x, player.transform.position.y, meadowPlayerStop.z);
             Vector3 delta = flatTarget - player.transform.position;
             delta.y = 0f;
-            if (_phaseElapsed < stepDuration && delta.sqrMagnitude > 0.05f)
+            if (_phaseElapsed < stepDuration && delta.sqrMagnitude > 0.04f)
             {
                 player.SetScriptedWorldMove(delta.normalized, true);
             }
@@ -487,7 +488,7 @@ namespace LostInFolds.Dungeon
             if (_phaseElapsed < pullbackStart)
             {
                 Vector3 eyePos = player.transform.position + new Vector3(0.05f, 1.38f, 0f);
-                Vector3 lookMeadow = player.transform.position + new Vector3(6.0f, 0.85f, 0.2f);
+                Vector3 lookMeadow = player.transform.position + new Vector3(6.5f, 0.72f, -0.35f);
                 mainCamera.transform.position = eyePos;
                 mainCamera.transform.rotation = Quaternion.LookRotation((lookMeadow - eyePos).normalized, Vector3.up);
                 mainCamera.fieldOfView = 66f;
@@ -499,15 +500,42 @@ namespace LostInFolds.Dungeon
                 _pullbackStarted = true;
                 _pullbackStartPos = mainCamera.transform.position;
                 _pullbackStartRot = mainCamera.transform.rotation;
-                SetKimiVisible(true);
             }
 
             float p = Mathf.Clamp01((_phaseElapsed - pullbackStart) / pullbackDuration);
             float smooth = p * p * (3f - 2f * p);
-            Vector3 endCamPos = player.transform.position + _gameplayFollowOffset;
 
-            mainCamera.transform.position = Vector3.Lerp(_pullbackStartPos, endCamPos, smooth);
-            mainCamera.transform.rotation = Quaternion.Slerp(_pullbackStartRot, _gameplayCamRot, smooth);
+            if (p >= 0.14f)
+            {
+                SetKimiVisible(true);
+            }
+
+            // Quadratic Bezier sweeps East & South through open meadow so camera never clips or faces the carriage wall
+            Vector3 p0 = _pullbackStartPos;
+            Vector3 p1 = player.transform.position + new Vector3(11.5f, 4.2f, -5.2f);
+            Vector3 p2 = player.transform.position + _gameplayFollowOffset;
+            float inv = 1f - smooth;
+            Vector3 camPos = (inv * inv) * p0 + (2f * inv * smooth) * p1 + (smooth * smooth) * p2;
+            mainCamera.transform.position = camPos;
+
+            Vector3 kimiFocus = player.transform.position + new Vector3(0f, 0.85f, 0f);
+            const float lookSwingEnd = 0.38f;
+            if (p < lookSwingEnd)
+            {
+                float lt = Mathf.SmoothStep(0f, 1f, p / lookSwingEnd);
+                float lInv = 1f - lt;
+                Vector3 l0 = _pullbackStartPos + (_pullbackStartRot * Vector3.forward) * 6f;
+                Vector3 l1 = player.transform.position + new Vector3(1.5f, 0.6f, -6.5f);
+                Vector3 lookTarget = (lInv * lInv) * l0 + (2f * lInv * lt) * l1 + (lt * lt) * kimiFocus;
+                mainCamera.transform.rotation = Quaternion.LookRotation((lookTarget - camPos).normalized, Vector3.up);
+            }
+            else
+            {
+                float alignT = Mathf.SmoothStep(0f, 1f, (p - lookSwingEnd) / (1f - lookSwingEnd));
+                Quaternion lookKimi = Quaternion.LookRotation((kimiFocus - camPos).normalized, Vector3.up);
+                mainCamera.transform.rotation = Quaternion.Slerp(lookKimi, _gameplayCamRot, alignT);
+            }
+
             mainCamera.fieldOfView = Mathf.Lerp(66f, _gameplayFov, smooth);
 
             if (p >= 1f)

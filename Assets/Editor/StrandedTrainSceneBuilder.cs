@@ -57,7 +57,7 @@ namespace LostInFolds.Editor
             Material cream = AssetDatabase.LoadAssetAtPath<Material>(PaperCreamMatPath);
             Material charcoal = AssetDatabase.LoadAssetAtPath<Material>(CharcoalInkMatPath);
             Material cardboard = AssetDatabase.LoadAssetAtPath<Material>(CardboardTanMatPath);
-            Material glass = CreateOrLoadPaperMat(WindowMatPath, new Color(0.11f, 0.14f, 0.21f, 1f), 0.18f, 0.1f);
+            Material glass = CreateOrLoadPaperMat(WindowMatPath, new Color(0.12f, 0.17f, 0.27f, 1f), 0.15f, 0.08f, true);
             Material steel = CreateOrLoadPaperMat(SteelMatPath, new Color(0.30f, 0.31f, 0.35f, 1f), 0.22f, 0.08f);
             Material amber = CreateOrLoadEmissiveMat(AmberMatPath, new Color(1.0f, 0.74f, 0.30f, 1f));
 
@@ -154,7 +154,7 @@ namespace LostInFolds.Editor
             Material leverRedMat = AssetDatabase.LoadAssetAtPath<Material>(LeverRedMatPath) ?? amber;
             var leverRoot = new GameObject("CockpitEmergencyBrakeLever").transform;
             leverRoot.SetParent(interior, false);
-            leverRoot.localPosition = new Vector3(0.56f, -0.92f, -2.92f);
+            leverRoot.localPosition = new Vector3(0.56f, -0.78f, -2.92f);
             leverRoot.localRotation = Quaternion.Euler(0f, 90f, 0f);
             AddPart("LeverPlate", PrimitiveType.Cube, leverRoot, Vector3.zero, new Vector3(0.13f, 0.02f, 0.095f), charcoal);
             var leverPivot = new GameObject("LeverPivot").transform;
@@ -564,7 +564,7 @@ namespace LostInFolds.Editor
             return go;
         }
 
-        private static Material CreateOrLoadPaperMat(string path, Color color, float shadowStrength, float fresnelStrength)
+        private static Material CreateOrLoadPaperMat(string path, Color color, float shadowStrength, float fresnelStrength, bool smoothGlass = false)
         {
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             Shader shader = Shader.Find(PaperShaderName) ?? Shader.Find("Universal Render Pipeline/Lit");
@@ -578,8 +578,18 @@ namespace LostInFolds.Editor
                 mat.shader = shader;
             }
 
+            Color shadowTint = smoothGlass
+                ? new Color(0.06f, 0.08f, 0.14f, 1f)
+                : new Color(color.r * 0.55f, color.g * 0.58f, color.b * 0.66f, 1f);
+
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            if (mat.HasProperty("_ShadowTint")) mat.SetColor("_ShadowTint", shadowTint);
+            if (mat.HasProperty("_GrainStrength")) mat.SetFloat("_GrainStrength", smoothGlass ? 0f : 0.018f);
+            if (mat.HasProperty("_CreaseStrength")) mat.SetFloat("_CreaseStrength", 0f);
+            if (mat.HasProperty("_InkEdgeStrength")) mat.SetFloat("_InkEdgeStrength", smoothGlass ? 0.04f : 0.06f);
+            if (mat.HasProperty("_InkBleed")) mat.SetFloat("_InkBleed", smoothGlass ? 0f : 0.015f);
+            if (mat.HasProperty("_WrapAmount")) mat.SetFloat("_WrapAmount", 0.35f);
             if (mat.HasProperty("_ShadowStrength")) mat.SetFloat("_ShadowStrength", shadowStrength);
             if (mat.HasProperty("_FresnelStrength")) mat.SetFloat("_FresnelStrength", fresnelStrength);
             EditorUtility.SetDirty(mat);

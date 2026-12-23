@@ -29,16 +29,16 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _CreaseStrength: 0.28
+    - _CreaseStrength: 0
     - _FiberAnisotropy: 0.45
     - _GrainScale: 48
-    - _GrainStrength: 0.08
-    - _InkBleed: 0.05
-    - _InkEdgeStrength: 0.22
-    - _WrapAmount: 0.45
+    - _GrainStrength: 0.018
+    - _InkBleed: 0.015
+    - _InkEdgeStrength: 0.06
+    - _WrapAmount: 0.35
     m_Colors:
     - _BaseColor: {r: 0.3, g: 0.31, b: 0.35, a: 1}
     - _InkColor: {r: 0.16899997, g: 0.16899997, b: 0.16899997, a: 1}
-    - _ShadowTint: {r: 0.788, g: 0.6589999, b: 0.50999993, a: 1}
+    - _ShadowTint: {r: 0.165, g: 0.17979999, b: 0.231, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
