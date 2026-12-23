@@ -76,6 +76,11 @@ namespace LostInFolds.UI
                 gameManager = FindFirstObjectByType<GameManager>();
             }
 
+            if (accessibilitySettings == null && gameManager != null)
+            {
+                accessibilitySettings = gameManager.AccessibilitySettings;
+            }
+
             EnsureFallbackMaterials();
             BuildProceduralMeshes();
             BuildPool();
@@ -495,6 +500,11 @@ namespace LostInFolds.UI
 
         private bool IsWhiteFlashDisabled()
         {
+            if (accessibilitySettings == null && gameManager != null)
+            {
+                accessibilitySettings = gameManager.AccessibilitySettings;
+            }
+
             return accessibilitySettings != null && accessibilitySettings.DisableWhiteFlash;
         }
 

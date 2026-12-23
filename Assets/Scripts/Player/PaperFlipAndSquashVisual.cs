@@ -120,6 +120,11 @@ namespace LostInFolds.Player
             {
                 _gameManager = FindFirstObjectByType<GameManager>();
             }
+
+            if (_accessibilitySettings == null && _gameManager != null)
+            {
+                _accessibilitySettings = _gameManager.AccessibilitySettings;
+            }
         }
 
         private void OnEnable()
@@ -397,13 +402,13 @@ namespace LostInFolds.Player
                 case DiegeticHealthStage.Full:
                     _diegeticFadeAmount = 0f;
                     break;
-                case DiegeticHealthStage.SlightFade:
+                case DiegeticHealthStage.Worn:
                     _diegeticFadeAmount = 0.30f;
                     break;
-                case DiegeticHealthStage.PaleSketch:
+                case DiegeticHealthStage.Pale:
                     _diegeticFadeAmount = 0.62f;
                     break;
-                case DiegeticHealthStage.NearWhite:
+                case DiegeticHealthStage.Critical:
                     _diegeticFadeAmount = 0.92f;
                     break;
                 default:
@@ -422,6 +427,11 @@ namespace LostInFolds.Player
             if (_propertyBlock == null)
             {
                 _propertyBlock = new MaterialPropertyBlock();
+            }
+
+            if (_accessibilitySettings == null && _gameManager != null)
+            {
+                _accessibilitySettings = _gameManager.AccessibilitySettings;
             }
 
             float disableFlash = _accessibilitySettings != null && _accessibilitySettings.DisableWhiteFlash ? 1f : 0f;
