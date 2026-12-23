@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 915d9fa40dd578c49930713c686f7e63
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 12385, guid: 0000000000000000e000000000000000, type: 0}
+  disableValidation: 0
+AssetOrigin:
+  serializedVersion: 1
+  productId: 395594
+  packageName: Tombstack - Analytics System
+  packageVersion: 1.0.1
+  assetPath: Assets/AB/TombstackForUnity/Scripts/Editor/Docs/AbDocsCarousel.uss
+  uploadId: 1007976

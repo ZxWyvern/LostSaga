@@ -1,5 +1,22 @@
 {
   "dependencies": {
+    "com.anklebreaker.tombstack": {
+      "version": "https://github.com/AnkleBreaker-Studio/tombstack-unity.git#v0.21.9",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "2ec7d36ea882838e8a95027d13c132eaf7a18145"
+    },
+    "com.anklebreaker.unity-mcp": {
+      "version": "https://github.com/AnkleBreaker-Studio/unity-mcp-plugin.git#v2.41.5",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.ugui": "1.0.0",
+        "com.unity.test-framework": "1.1.33"
+      },
+      "hash": "44f072f8f27042ce4f1d6642d8db7e5b11762247"
+    },
     "com.unity.ai.navigation": {
       "version": "2.0.10",
       "depth": 0,

@@ -1,0 +1,22 @@
+{
+    "name": "AnkleBreaker.TombstackForUnity.Installer.Editor",
+    "rootNamespace": "AnkleBreaker.TombstackForUnity.Installer.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.anklebreaker.tombstack",
+            "expression": "",
+            "define": "AB_TOMBSTACK"
+        }
+    ],
+    "noEngineReferences": false
+}

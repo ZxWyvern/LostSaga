@@ -1,0 +1,14 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements">
+    <ui:VisualElement name="docs-root" class="tmb-docs">
+        <ui:VisualElement name="docs-toolbar" class="tmb-docs__toolbar">
+            <ui:Button name="nav-back" text="&#9664;" class="tmb-docs__nav-btn" tooltip="Back" />
+            <ui:Button name="nav-fwd" text="&#9654;" class="tmb-docs__nav-btn" tooltip="Forward" />
+            <ui:VisualElement name="tab-bar" class="tmb-docs__tabs" />
+            <uie:ToolbarSearchField name="docs-search" class="tmb-docs__search" tooltip="Search every page (title and content)." />
+        </ui:VisualElement>
+        <ui:VisualElement name="docs-body" class="tmb-docs__body">
+            <ui:ScrollView name="docs-sidebar" class="tmb-docs__sidebar ab-docs__sidebar" />
+            <ui:ScrollView name="docs-content" class="tmb-docs__content" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

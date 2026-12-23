@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: 0d3508d073dc41441867ad89d058c123
+AssetOrigin:
+  serializedVersion: 1
+  productId: 395594
+  packageName: Tombstack - Analytics System
+  packageVersion: 1.0.1
+  assetPath: Assets/AB/TombstackForUnity/Scripts/Editor/Installer/TombstackUpdateChecker.cs
+  uploadId: 1007976

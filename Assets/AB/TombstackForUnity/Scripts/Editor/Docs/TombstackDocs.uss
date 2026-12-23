@@ -1,0 +1,138 @@
+/* Tombstack For Unity - Documentation window (tmb-docs__*).
+   Shares the Tombstack "forge" palette with the Welcome window and the SDK's own Hub:
+   gold rgb(245, 166, 35) / #f5a623. Tuned for the dark editor theme. */
+
+.tmb-docs { flex-grow: 1; }
+
+/* -- Toolbar ------------------------------------------------------------ */
+.tmb-docs__toolbar {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 6px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(0, 0, 0, 0.35);
+    background-color: rgba(0, 0, 0, 0.15);
+}
+.tmb-docs__nav-btn { width: 26px; -unity-text-align: middle-center; }
+.tmb-docs__tabs { flex-direction: row; margin-left: 8px; flex-grow: 1; }
+.tmb-docs__tab {
+    padding: 4px 12px;
+    margin-right: 2px;
+    border-radius: 3px 3px 0 0;
+    -unity-font-style: bold;
+    color: rgba(202, 191, 174, 0.75);
+}
+.tmb-docs__tab:hover { background-color: rgba(245, 166, 35, 0.12); color: rgb(246, 239, 227); }
+.tmb-docs__tab--active {
+    background-color: rgba(245, 166, 35, 0.2);
+    color: rgb(245, 166, 35);
+    border-bottom-width: 2px;
+    border-bottom-color: rgb(245, 166, 35);
+}
+.tmb-docs__search { width: 220px; }
+
+/* -- Body --------------------------------------------------------------- */
+.tmb-docs__body { flex-direction: row; flex-grow: 1; }
+.tmb-docs__sidebar {
+    width: 228px;
+    min-width: 170px;
+    border-right-width: 1px;
+    border-right-color: rgba(0, 0, 0, 0.3);
+    background-color: rgba(0, 0, 0, 0.08);
+    padding: 6px 0;
+}
+.tmb-docs__side-item {
+    padding: 5px 12px;
+    color: rgb(202, 191, 174);
+}
+.tmb-docs__side-item:hover { background-color: rgba(245, 166, 35, 0.1); }
+.tmb-docs__side-item--active {
+    background-color: rgba(245, 166, 35, 0.18);
+    color: rgb(245, 166, 35);
+    -unity-font-style: bold;
+    border-left-width: 2px;
+    border-left-color: rgb(245, 166, 35);
+}
+.tmb-docs__side-empty { padding: 8px 12px; color: rgba(156, 145, 130, 0.8); white-space: normal; }
+.tmb-docs__content { flex-grow: 1; padding: 14px 22px 32px 22px; }
+
+/* -- Content elements --------------------------------------------------- */
+.tmb-docs__breadcrumb { font-size: 10px; color: rgba(156, 145, 130, 0.8); margin: 0 0 2px 0; white-space: normal; }
+.tmb-docs__h1 { font-size: 20px; -unity-font-style: bold; color: rgb(245, 166, 35); margin: 6px 0 8px 0; white-space: normal; }
+.tmb-docs__h2 { font-size: 15px; -unity-font-style: bold; color: rgb(246, 239, 227); margin: 16px 0 4px 0; white-space: normal; }
+.tmb-docs__h3 { font-size: 13px; -unity-font-style: bold; margin: 12px 0 2px 0; color: rgb(220, 210, 195); white-space: normal; }
+.tmb-docs__para { white-space: normal; margin: 4px 0; font-size: 12px; color: rgb(202, 191, 174); }
+.tmb-docs__bullet { white-space: normal; margin: 2px 0 2px 10px; font-size: 12px; color: rgb(202, 191, 174); }
+
+/* Callouts carry a text badge, not an icon glyph. The "tip" icon used to be U+2726, which the
+   font these labels resolve to cannot render — all ten tip callouts opened with a missing-glyph
+   box. U+26A0 and U+2139 do resolve here, but a badge that always renders beats a glyph that
+   happens to, on an asset that ships into font stacks we cannot measure. */
+.tmb-docs__callout {
+    margin: 8px 0;
+    padding: 8px 10px;
+    border-radius: 4px;
+    border-left-width: 3px;
+}
+.tmb-docs__callout--info { background-color: rgba(80, 140, 220, 0.12); border-left-color: rgb(80, 140, 220); }
+.tmb-docs__callout--tip { background-color: rgba(61, 220, 132, 0.12); border-left-color: rgb(61, 220, 132); }
+.tmb-docs__callout--warn { background-color: rgba(255, 183, 77, 0.14); border-left-color: rgb(255, 183, 77); }
+.tmb-docs__callout-badge {
+    font-size: 9px;
+    -unity-font-style: bold;
+    align-self: flex-start;
+    margin-bottom: 3px;
+    letter-spacing: 1px;
+}
+.tmb-docs__callout-badge--info { color: rgb(130, 180, 245); }
+.tmb-docs__callout-badge--tip { color: rgb(110, 235, 165); }
+.tmb-docs__callout-badge--warn { color: rgb(255, 200, 120); }
+.tmb-docs__callout-text { white-space: normal; font-size: 12px; color: rgb(214, 205, 190); }
+
+.tmb-docs__code {
+    margin: 8px 0;
+    padding: 8px 10px;
+    border-radius: 4px;
+    background-color: rgba(0, 0, 0, 0.35);
+    border-width: 1px;
+    border-color: rgba(245, 215, 170, 0.07);
+}
+.tmb-docs__code-text { white-space: pre; font-size: 11px; color: rgb(224, 214, 185); }
+.tmb-docs__code-copy { position: absolute; top: 4px; right: 4px; font-size: 10px; padding: 1px 8px; opacity: 0.7; }
+.tmb-docs__code-copy:hover { opacity: 1; }
+
+.tmb-docs__actions { flex-direction: row; flex-wrap: wrap; margin: 8px 0; }
+.tmb-docs__action-btn {
+    padding: 4px 14px;
+    margin: 0 6px 4px 0;
+    background-color: rgba(245, 166, 35, 0.18);
+    border-color: rgba(245, 166, 35, 0.5);
+    border-radius: 3px;
+    color: rgb(255, 200, 97);
+}
+.tmb-docs__action-btn:hover { background-color: rgba(245, 166, 35, 0.32); }
+
+.tmb-docs__divider { height: 1px; background-color: rgba(245, 215, 170, 0.09); margin: 14px 0; }
+
+.tmb-docs__table { margin: 6px 0; }
+.tmb-docs__table-row {
+    flex-direction: row;
+    padding: 3px 6px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(245, 215, 170, 0.06);
+}
+.tmb-docs__table-key { width: 240px; min-width: 150px; -unity-font-style: bold; font-size: 11px; color: rgb(228, 219, 205); white-space: normal; }
+.tmb-docs__table-val { flex-grow: 1; flex-shrink: 1; font-size: 11px; white-space: normal; color: rgb(202, 191, 174); }
+
+.tmb-docs__tour-step {
+    margin: 10px 0;
+    padding: 10px 12px;
+    border-radius: 5px;
+    background-color: rgba(255, 255, 255, 0.03);
+    border-width: 1px;
+    border-color: rgba(245, 215, 170, 0.07);
+}
+.tmb-docs__tour-head { flex-direction: row; align-items: center; }
+.tmb-docs__tour-check { margin-right: 4px; }
+.tmb-docs__tour-title { -unity-font-style: bold; font-size: 13px; color: rgb(246, 239, 227); }
+.tmb-docs__tour-body { white-space: normal; margin: 4px 0 2px 24px; font-size: 12px; color: rgb(202, 191, 174); }

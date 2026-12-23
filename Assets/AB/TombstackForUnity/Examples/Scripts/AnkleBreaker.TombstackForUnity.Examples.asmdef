@@ -1,0 +1,24 @@
+{
+    "name": "AnkleBreaker.TombstackForUnity.Examples",
+    "rootNamespace": "AnkleBreaker.TombstackForUnity.Examples",
+    "references": [
+        "AnkleBreaker.Tombstack"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "TOMBSTACK_SDK"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.anklebreaker.tombstack",
+            "expression": "",
+            "define": "TOMBSTACK_SDK"
+        }
+    ],
+    "noEngineReferences": false
+}

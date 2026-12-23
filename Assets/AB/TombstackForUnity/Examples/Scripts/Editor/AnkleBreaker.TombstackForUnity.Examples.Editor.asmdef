@@ -1,0 +1,28 @@
+{
+    "name": "AnkleBreaker.TombstackForUnity.Examples.Editor",
+    "rootNamespace": "AnkleBreaker.TombstackForUnity.Examples.Editor",
+    "references": [
+        "AnkleBreaker.TombstackForUnity.Examples",
+        "AnkleBreaker.TombstackForUnity.Installer.Editor",
+        "AnkleBreaker.Tombstack"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "TOMBSTACK_SDK"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.anklebreaker.tombstack",
+            "expression": "",
+            "define": "TOMBSTACK_SDK"
+        }
+    ],
+    "noEngineReferences": false
+}

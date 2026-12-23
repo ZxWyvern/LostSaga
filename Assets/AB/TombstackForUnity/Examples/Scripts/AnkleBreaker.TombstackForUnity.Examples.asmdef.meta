@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: fdbaeb2f9292be24088bc77f6cdb0e00
+AssemblyDefinitionImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 395594
+  packageName: Tombstack - Analytics System
+  packageVersion: 1.0.1
+  assetPath: Assets/AB/TombstackForUnity/Examples/Scripts/AnkleBreaker.TombstackForUnity.Examples.asmdef
+  uploadId: 1007976

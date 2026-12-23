@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: ce3144b93eb823e6ee7d4c8ac9775c02
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {fileID: 2800000, guid: 164215113cca13741b7824d302ed89d1, type: 3}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 395594
+  packageName: Tombstack - Analytics System
+  packageVersion: 1.0.1
+  assetPath: Assets/AB/TombstackForUnity/Scripts/Editor/Installer/Hub/TombstackForUnityHub.cs
+  uploadId: 1007976
