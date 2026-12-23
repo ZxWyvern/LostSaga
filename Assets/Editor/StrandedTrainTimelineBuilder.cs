@@ -78,9 +78,9 @@ namespace LostInFolds.Editor
             Vector3 c2Focus = carriageRoot.TransformPoint(new Vector3(1.75f, -0.76f, 1.42f));
             CinemachineCamera vcam02 = CreateVcam(rigRoot, "VCam_02_DoorSide", c2Pos, Quaternion.LookRotation((c2Focus - c2Pos).normalized, Vector3.up), 50f, mildNoise, 0.10f, 0.65f);
 
-            Vector3 c3Pos = carriageRoot.TransformPoint(new Vector3(0.12f, -0.38f, 0.22f));
-            Vector3 c3Focus = carriageRoot.TransformPoint(new Vector3(1.88f, -0.78f, 1.85f));
-            CinemachineCamera vcam03 = CreateVcam(rigRoot, "VCam_03_DoorBreach", c3Pos, Quaternion.LookRotation((c3Focus - c3Pos).normalized, Vector3.up), 52f, mildNoise, 0.16f, 0.9f);
+            Vector3 c3Pos = carriageRoot.TransformPoint(new Vector3(-0.35f, -0.42f, 0.15f));
+            Vector3 c3Focus = carriageRoot.TransformPoint(new Vector3(1.88f, -0.68f, 1.35f));
+            CinemachineCamera vcam03 = CreateVcam(rigRoot, "VCam_03_DoorBreach", c3Pos, Quaternion.LookRotation((c3Focus - c3Pos).normalized, Vector3.up), 50f, mildNoise, 0.14f, 0.85f);
 
             Vector3 c4Pos = new Vector3(9.35f, 14.08f, -17.95f);
             Vector3 c4Focus = new Vector3(5.05f, 14.02f, -15.20f);
@@ -230,9 +230,9 @@ namespace LostInFolds.Editor
             Vector3 pWake = car1.TransformPoint(new Vector3(-0.12f, -1.62f, -1.70f));
             Vector3 pMid1 = car1.TransformPoint(new Vector3(0.32f, -1.62f, -0.78f));
             Vector3 pMidPause = car1.TransformPoint(new Vector3(0.68f, -1.62f, -0.22f));
-            Vector3 pMid2 = car1.TransformPoint(new Vector3(1.20f, -1.62f, 0.45f));
-            Vector3 pDoorStart = car1.TransformPoint(new Vector3(1.52f, -1.62f, 0.92f));
-            Vector3 pDoorSlideEnd = car1.TransformPoint(new Vector3(1.52f, -1.62f, 1.58f));
+            Vector3 pMid2 = car1.TransformPoint(new Vector3(1.18f, -1.62f, 0.28f));
+            Vector3 pDoorStart = car1.TransformPoint(new Vector3(1.78f, -1.62f, 0.44f));
+            Vector3 pDoorSlideEnd = car1.TransformPoint(new Vector3(1.80f, -1.62f, 1.98f));
             Vector3 pThreshold = new Vector3(3.30f, 13.32f, -15.20f);
             Vector3 pCollapse = new Vector3(5.20f, 13.32f, -15.18f);
 
@@ -244,8 +244,8 @@ namespace LostInFolds.Editor
             lookDoorWalk.y = 0f;
             float yawWalkDoor = Quaternion.LookRotation(lookDoorWalk.normalized, Vector3.up).eulerAngles.y;
 
-            // Face parallel to the sliding airlock rail (+Z local) so Push_Loop physically slides the door sideways
-            Vector3 lookSlideRail = car1.TransformPoint(new Vector3(1.52f, -1.62f, 3.25f)) - pDoorStart;
+            // Angle ~40 deg into AirlockHandleBar (x=1.98, z=1.05) so Push_Loop hands physically press the handle & door panel along +Z
+            Vector3 lookSlideRail = car1.TransformPoint(new Vector3(1.98f, -1.62f, 1.05f)) - pDoorStart;
             lookSlideRail.y = 0f;
             float yawSlideDoor = Quaternion.LookRotation(lookSlideRail.normalized, Vector3.up).eulerAngles.y;
 
