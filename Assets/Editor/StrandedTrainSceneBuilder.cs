@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using LostInFolds.Dungeon;
 using LostInFolds.Player;
 using LostInFolds.UI;
+using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
@@ -58,6 +60,13 @@ namespace LostInFolds.Editor
         private const string AirLeakClipPath = "Assets/PrologTrain/_Project/Audio/Ambience/AirLeakLoopClip.wav";
         private const string DoorBumpClipPath = "Assets/PrologTrain/_Project/Audio/SFX/DoorLockSealClip.wav";
         private const string DoorOpenClipPath = "Assets/PrologTrain/_Project/Audio/SFX/DoorSlideOpenClip.wav";
+
+        private const string PcRpAssetPath = "Assets/Settings/PC_RPAsset.asset";
+        private const string PrologRendererPath = "Assets/PrologTrain/Settings/Prolog_Renderer.asset";
+        private const string SpaceVolumeProfilePath = "Assets/PrologTrain/_Project/Settings/SpacePostProcessProfile.asset";
+        private const string MildNoisePath = "Packages/com.unity.cinemachine/Presets/Noise/Handheld_normal_mild.asset";
+        private const string StrongNoisePath = "Packages/com.unity.cinemachine/Presets/Noise/Handheld_normal_strong.asset";
+        private const string ShakeNoisePath = "Packages/com.unity.cinemachine/Presets/Noise/6D Shake.asset";
 
         private struct MaterialPalette
         {
@@ -115,7 +124,21 @@ namespace LostInFolds.Editor
             StripForeignCamerasAndListeners(car2);
 
             RestoreEditCameraState();
-            WireIntroController(car1, jammedDoor, consoleLook, cabinLight, fireLight, pal.HullArmor);
+            BuildCinemachineAndVolumeRig(
+                out CinemachineBrain brain,
+                out CinemachineCamera vcamBlackout,
+                out CinemachineBasicMultiChannelPerlin blackoutNoise,
+                out CinemachineCamera vcamStandDoor,
+                out CinemachineBasicMultiChannelPerlin standDoorNoise,
+                out CinemachineCamera vcamStepOut,
+                out CinemachineBasicMultiChannelPerlin stepOutNoise,
+                out Volume cutsceneVolume,
+                out int prologRendererIndex);
+
+            WireIntroController(
+                car1, jammedDoor, consoleLook, cabinLight, fireLight, pal.HullArmor,
+                brain, vcamBlackout, blackoutNoise, vcamStandDoor, standDoorNoise, vcamStepOut, stepOutNoise,
+                cutsceneVolume, prologRendererIndex);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, PrototypeScenePath);
@@ -821,6 +844,20 @@ namespace LostInFolds.Editor
         {
             Camera cam = Camera.main;
             if (cam == null) return;
+
+            var brain = cam.GetComponent<CinemachineBrain>();
+            if (brain != null)
+            {
+                brain.enabled = false;
+            }
+
+            var urp = cam.GetComponent<UniversalAdditionalCameraData>();
+            if (urp != null)
+            {
+                urp.SetRenderer(0);
+                urp.renderPostProcessing = false;
+            }
+
             var fc = cam.GetComponent<FollowCameraController>();
             if (fc != null)
             {
@@ -832,7 +869,124 @@ namespace LostInFolds.Editor
             cam.enabled = true;
         }
 
-        private static void WireIntroController(Transform car1, Transform jammedDoor, Transform consoleLook, Light cabinLight, Light fireLight, Material accentMat)
+        private static void BuildCinemachineAndVolumeRig(
+            out CinemachineBrain brain,
+            out CinemachineCamera vcamBlackout,
+            out CinemachineBasicMultiChannelPerlin blackoutNoise,
+            out CinemachineCamera vcamStandDoor,
+            out CinemachineBasicMultiChannelPerlin standDoorNoise,
+            out CinemachineCamera vcamStepOut,
+            out CinemachineBasicMultiChannelPerlin stepOutNoise,
+            out Volume cutsceneVolume,
+            out int prologRendererIndex)
+        {
+            Camera cam = Camera.main;
+            brain = cam != null ? (cam.GetComponent<CinemachineBrain>() ?? cam.gameObject.AddComponent<CinemachineBrain>()) : null;
+            if (brain != null)
+            {
+                brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 0.35f);
+                brain.enabled = false;
+            }
+
+            GameObject oldVcams = GameObject.Find("StrandedTrainVirtualCameras");
+            if (oldVcams != null)
+            {
+                Object.DestroyImmediate(oldVcams);
+            }
+
+            var rigRoot = new GameObject("StrandedTrainVirtualCameras").transform;
+            var mildNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(MildNoisePath);
+            var strongNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(StrongNoisePath);
+            var shakeNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(ShakeNoisePath);
+
+            vcamBlackout = CreateIntroVcam(rigRoot, "VCam_Intro_Blackout", 20, 66f, mildNoise, 0.85f, out blackoutNoise);
+            vcamStandDoor = CreateIntroVcam(rigRoot, "VCam_Intro_StandAndDoor", 10, 64f, shakeNoise ?? strongNoise, 1.85f, out standDoorNoise);
+            vcamStepOut = CreateIntroVcam(rigRoot, "VCam_Intro_StepOutPullback", 10, 66f, mildNoise, 0.90f, out stepOutNoise);
+
+            GameObject oldVol = GameObject.Find("StrandedCutsceneVolume");
+            if (oldVol != null)
+            {
+                Object.DestroyImmediate(oldVol);
+            }
+
+            var volGo = new GameObject("StrandedCutsceneVolume");
+            cutsceneVolume = volGo.AddComponent<Volume>();
+            cutsceneVolume.isGlobal = true;
+            cutsceneVolume.priority = 20f;
+            cutsceneVolume.weight = 0f;
+            cutsceneVolume.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(SpaceVolumeProfilePath);
+
+            prologRendererIndex = ResolvePrologRendererIndex();
+        }
+
+        private static CinemachineCamera CreateIntroVcam(
+            Transform parent,
+            string name,
+            int priority,
+            float fov,
+            NoiseSettings noiseProfile,
+            float noiseFreq,
+            out CinemachineBasicMultiChannelPerlin noise)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+
+            var vcam = go.AddComponent<CinemachineCamera>();
+            vcam.Priority = new PrioritySettings { Enabled = true, Value = priority };
+            var lens = vcam.Lens;
+            lens.FieldOfView = fov;
+            lens.NearClipPlane = 0.08f;
+            lens.FarClipPlane = 1000f;
+            vcam.Lens = lens;
+
+            noise = go.AddComponent<CinemachineBasicMultiChannelPerlin>();
+            noise.NoiseProfile = noiseProfile;
+            noise.AmplitudeGain = 0f;
+            noise.FrequencyGain = noiseFreq;
+            return vcam;
+        }
+
+        private static int ResolvePrologRendererIndex()
+        {
+            var rp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PcRpAssetPath);
+            var prologRenderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(PrologRendererPath);
+            if (rp == null || prologRenderer == null)
+            {
+                return 1;
+            }
+
+            var so = new SerializedObject(rp);
+            SerializedProperty listProp = so.FindProperty("m_RendererDataList");
+            if (listProp != null)
+            {
+                for (int i = 0; i < listProp.arraySize; i++)
+                {
+                    if (listProp.GetArrayElementAtIndex(i).objectReferenceValue == prologRenderer)
+                    {
+                        return i;
+                    }
+                }
+            }
+
+            return 1;
+        }
+
+        private static void WireIntroController(
+            Transform car1,
+            Transform jammedDoor,
+            Transform consoleLook,
+            Light cabinLight,
+            Light fireLight,
+            Material accentMat,
+            CinemachineBrain brain,
+            CinemachineCamera vcamBlackout,
+            CinemachineBasicMultiChannelPerlin blackoutNoise,
+            CinemachineCamera vcamStandDoor,
+            CinemachineBasicMultiChannelPerlin standDoorNoise,
+            CinemachineCamera vcamStepOut,
+            CinemachineBasicMultiChannelPerlin stepOutNoise,
+            Volume cutsceneVolume,
+            int prologRendererIndex)
         {
             GameObject gameSystems = GameObject.Find("GameSystems") ?? GameObject.Find("Player");
             if (gameSystems == null) return;
@@ -849,6 +1003,16 @@ namespace LostInFolds.Editor
             }
             so.FindProperty("mainCamera").objectReferenceValue = cam;
             so.FindProperty("followCamera").objectReferenceValue = cam != null ? cam.GetComponent<FollowCameraController>() : null;
+            so.FindProperty("cinemachineBrain").objectReferenceValue = brain;
+            so.FindProperty("vcamBlackout").objectReferenceValue = vcamBlackout;
+            so.FindProperty("vcamStandAndDoor").objectReferenceValue = vcamStandDoor;
+            so.FindProperty("vcamStepOut").objectReferenceValue = vcamStepOut;
+            so.FindProperty("blackoutNoise").objectReferenceValue = blackoutNoise;
+            so.FindProperty("standDoorNoise").objectReferenceValue = standDoorNoise;
+            so.FindProperty("stepOutNoise").objectReferenceValue = stepOutNoise;
+            so.FindProperty("cutscenePostProcessVolume").objectReferenceValue = cutsceneVolume;
+            so.FindProperty("cutsceneRendererIndex").intValue = prologRendererIndex;
+            so.FindProperty("gameplayRendererIndex").intValue = 0;
             so.FindProperty("carriageRoot").objectReferenceValue = car1;
             so.FindProperty("carriageCollider").objectReferenceValue = car1 != null ? car1.GetComponent<BoxCollider>() : null;
             so.FindProperty("jammedDoorLeaf").objectReferenceValue = jammedDoor;

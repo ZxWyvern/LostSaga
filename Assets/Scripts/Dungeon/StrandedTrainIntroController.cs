@@ -1,7 +1,10 @@
 using LostInFolds.Player;
 using LostInFolds.UI;
+using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 namespace LostInFolds.Dungeon
@@ -35,6 +38,18 @@ namespace LostInFolds.Dungeon
         [SerializeField] private Transform cockpitConsoleLookTarget;
         [SerializeField] private Light cabinEmergencyLight;
         [SerializeField] private Light cockpitFireLight;
+
+        [Header("Cinemachine & Cutscene Shader Handoff")]
+        [SerializeField] private CinemachineBrain cinemachineBrain;
+        [SerializeField] private CinemachineCamera vcamBlackout;
+        [SerializeField] private CinemachineCamera vcamStandAndDoor;
+        [SerializeField] private CinemachineCamera vcamStepOut;
+        [SerializeField] private CinemachineBasicMultiChannelPerlin blackoutNoise;
+        [SerializeField] private CinemachineBasicMultiChannelPerlin standDoorNoise;
+        [SerializeField] private CinemachineBasicMultiChannelPerlin stepOutNoise;
+        [SerializeField] private Volume cutscenePostProcessVolume;
+        [SerializeField] private int cutsceneRendererIndex = 1;
+        [SerializeField] private int gameplayRendererIndex = 0;
 
         [Header("Materials & Audio")]
         [SerializeField] private Material handMaterial;
@@ -95,6 +110,10 @@ namespace LostInFolds.Dungeon
         private Vector3 _pullbackStartPos;
         private Quaternion _pullbackStartRot;
         private bool _pullbackStarted;
+        private bool _shaderRestoredForMeadow;
+        private UniversalAdditionalCameraData _urpCameraData;
+        private bool _savedRenderState;
+        private bool _origRenderPostProcessing;
 
         private void Awake()
         {
@@ -118,6 +137,16 @@ namespace LostInFolds.Dungeon
             if (followCamera == null && mainCamera != null)
             {
                 followCamera = mainCamera.GetComponent<FollowCameraController>();
+            }
+
+            if (cinemachineBrain == null && mainCamera != null)
+            {
+                cinemachineBrain = mainCamera.GetComponent<CinemachineBrain>();
+            }
+
+            if (mainCamera != null)
+            {
+                _urpCameraData = mainCamera.GetComponent<UniversalAdditionalCameraData>();
             }
 
             if (cabinEmergencyLight != null)
@@ -192,6 +221,14 @@ namespace LostInFolds.Dungeon
             _gameplayFov = mainCamera.fieldOfView;
             _gameplayFollowOffset = mainCamera.transform.position - player.transform.position;
 
+            if (cinemachineBrain != null)
+            {
+                cinemachineBrain.enabled = true;
+            }
+
+            ApplyCutsceneShaderState(true);
+            SetActiveVcam(vcamBlackout, 0f, true);
+
             CacheKimiRenderers();
             SetKimiVisible(false);
 
@@ -214,6 +251,7 @@ namespace LostInFolds.Dungeon
             _phase = IntroPhase.UnconsciousBlackout;
             _phaseElapsed = 0f;
             _totalElapsed = 0f;
+            _shaderRestoredForMeadow = false;
             _nextAlarmBeepTime = 0.25f;
             ApplyBlackoutCamera(0f);
         }
@@ -331,6 +369,8 @@ namespace LostInFolds.Dungeon
                     _fadeOverlay.color = clear;
                 }
 
+                if (blackoutNoise != null) blackoutNoise.AmplitudeGain = 0f;
+                SetActiveVcam(vcamStandAndDoor, 0.35f, false);
                 _phase = IntroPhase.StandAndTurnToDoor;
                 _phaseElapsed = 0f;
             }
@@ -339,16 +379,25 @@ namespace LostInFolds.Dungeon
         private void ApplyBlackoutCamera(float p)
         {
             float breathe = Mathf.Sin(p * Mathf.PI * 2f) * 0.03f;
-            Vector3 localEye = SlumpedLocalPos + new Vector3(0f, breathe, 0f);
-            mainCamera.transform.position = carriageRoot.TransformPoint(localEye);
+            Vector3 eyePos = carriageRoot.TransformPoint(SlumpedLocalPos + new Vector3(0f, breathe, 0f));
 
             Vector3 consoleWorld = cockpitConsoleLookTarget != null
                 ? cockpitConsoleLookTarget.position
-                : carriageRoot.TransformPoint(new Vector3(0.15f, -0.75f, -3.1f));
-            Quaternion lookConsole = Quaternion.LookRotation((consoleWorld - mainCamera.transform.position).normalized, Vector3.up);
+                : carriageRoot.TransformPoint(new Vector3(0.05f, -0.78f, -3.35f));
+            Quaternion lookConsole = Quaternion.LookRotation((consoleWorld - eyePos).normalized, Vector3.up);
             float slumpedRoll = Mathf.Lerp(28f, 22f, Mathf.SmoothStep(0f, 1f, p));
-            mainCamera.transform.rotation = lookConsole * Quaternion.Euler(0f, 0f, slumpedRoll);
-            mainCamera.fieldOfView = 66f;
+            Quaternion rot = lookConsole * Quaternion.Euler(0f, 0f, slumpedRoll);
+
+            SetVcamPose(vcamBlackout, eyePos, rot, 66f);
+            if (blackoutNoise != null)
+            {
+                blackoutNoise.AmplitudeGain = Mathf.Lerp(0.18f, 0.32f, p);
+            }
+            if (p <= 0f)
+            {
+                mainCamera.transform.SetPositionAndRotation(eyePos, rot);
+                mainCamera.fieldOfView = 66f;
+            }
         }
 
         private void UpdateStandAndTurnPhase()
@@ -385,9 +434,13 @@ namespace LostInFolds.Dungeon
                 lookTargetWorld = Vector3.Lerp(Vector3.Lerp(consoleWorld, doorWorld, 0.25f), doorWorld, Mathf.Clamp01(wp * 1.4f));
             }
 
-            mainCamera.transform.position = carriageRoot.TransformPoint(localEye);
-            mainCamera.transform.rotation = Quaternion.LookRotation((lookTargetWorld - mainCamera.transform.position).normalized, Vector3.up) * Quaternion.Euler(0f, 0f, roll);
-            mainCamera.fieldOfView = Mathf.Lerp(66f, 64f, p);
+            Vector3 worldPos = carriageRoot.TransformPoint(localEye);
+            Quaternion worldRot = Quaternion.LookRotation((lookTargetWorld - worldPos).normalized, Vector3.up) * Quaternion.Euler(0f, 0f, roll);
+            SetVcamPose(vcamStandAndDoor, worldPos, worldRot, Mathf.Lerp(66f, 64f, p));
+            if (standDoorNoise != null)
+            {
+                standDoorNoise.AmplitudeGain = p < 0.52f ? 0.24f : 0.42f;
+            }
 
             if (p >= 1f)
             {
@@ -424,12 +477,17 @@ namespace LostInFolds.Dungeon
             Vector3 shakeOffset = joltNorm > 0f
                 ? new Vector3(Mathf.Sin(_totalElapsed * 48f) * 0.03f, Mathf.Cos(_totalElapsed * 62f) * 0.03f, 0f) * joltNorm
                 : Vector3.zero;
-            mainCamera.transform.position = camBasePos + shakeOffset;
-
             Vector3 doorAim = carriageRoot.TransformPoint(new Vector3(2.18f, -0.28f, Mathf.Lerp(1.38f, 1.60f, _doorSlideCurrent)));
             Quaternion baseLook = Quaternion.LookRotation((doorAim - camBasePos).normalized, Vector3.up);
-            mainCamera.transform.rotation = baseLook * Quaternion.Euler(joltNorm * 2.5f, 0f, rattle * 0.45f);
-            mainCamera.fieldOfView = Mathf.Lerp(64f, 66f, _doorSlideCurrent);
+            SetVcamPose(
+                vcamStandAndDoor,
+                camBasePos + shakeOffset,
+                baseLook * Quaternion.Euler(joltNorm * 2.5f, 0f, rattle * 0.45f),
+                Mathf.Lerp(64f, 66f, _doorSlideCurrent));
+            if (standDoorNoise != null)
+            {
+                standDoorNoise.AmplitudeGain = 0.22f + joltNorm * 1.65f;
+            }
 
             if (_leftArmPivot != null && _rightArmPivot != null)
             {
@@ -450,10 +508,16 @@ namespace LostInFolds.Dungeon
             {
                 SetDoorState(1f, 0f);
                 SetFppHandsActive(false);
+                if (standDoorNoise != null) standDoorNoise.AmplitudeGain = 0f;
                 if (_promptGroup != null)
                 {
                     _promptGroup.alpha = 0f;
                 }
+
+                Vector3 eyePos = player.transform.position + new Vector3(0.05f, 1.38f, 0f);
+                Vector3 lookMeadow = player.transform.position + new Vector3(6.5f, 0.72f, -0.35f);
+                SetVcamPose(vcamStepOut, eyePos, Quaternion.LookRotation((lookMeadow - eyePos).normalized, Vector3.up), 66f);
+                SetActiveVcam(vcamStepOut, 0.16f, false);
 
                 _phase = IntroPhase.StepOutAndPullback;
                 _phaseElapsed = 0f;
@@ -491,6 +555,31 @@ namespace LostInFolds.Dungeon
             const float stepDuration = 1.65f;
             const float pullbackStart = 0.45f;
             const float pullbackDuration = 1.65f;
+            const float shaderSwitchTime = 0.20f;
+
+            // Daylight eye-adjust flash across the threshold, swapping renderer from Prolog_Renderer -> PC_Renderer
+            if (_fadeOverlay != null)
+            {
+                float flashAlpha = 0f;
+                if (_phaseElapsed >= 0.04f && _phaseElapsed < shaderSwitchTime)
+                {
+                    flashAlpha = Mathf.Lerp(0f, 0.56f, (_phaseElapsed - 0.04f) / (shaderSwitchTime - 0.04f));
+                }
+                else if (_phaseElapsed >= shaderSwitchTime && _phaseElapsed < 0.46f)
+                {
+                    flashAlpha = Mathf.Lerp(0.56f, 0f, (_phaseElapsed - shaderSwitchTime) / (0.46f - shaderSwitchTime));
+                }
+
+                Color c = WarmCreamColor;
+                c.a = flashAlpha;
+                _fadeOverlay.color = c;
+            }
+
+            if (!_shaderRestoredForMeadow && _phaseElapsed >= shaderSwitchTime)
+            {
+                _shaderRestoredForMeadow = true;
+                ApplyCutsceneShaderState(false);
+            }
 
             // Fade cabin alarm & spark audio smoothly as Kimi exits into open air
             float audioFade = 1f - Mathf.Clamp01(_phaseElapsed / 1.45f);
@@ -518,17 +607,17 @@ namespace LostInFolds.Dungeon
             {
                 Vector3 eyePos = player.transform.position + new Vector3(0.05f, 1.38f, 0f);
                 Vector3 lookMeadow = player.transform.position + new Vector3(6.5f, 0.72f, -0.35f);
-                mainCamera.transform.position = eyePos;
-                mainCamera.transform.rotation = Quaternion.LookRotation((lookMeadow - eyePos).normalized, Vector3.up);
-                mainCamera.fieldOfView = 66f;
+                SetVcamPose(vcamStepOut, eyePos, Quaternion.LookRotation((lookMeadow - eyePos).normalized, Vector3.up), 66f);
+                if (stepOutNoise != null) stepOutNoise.AmplitudeGain = 0.32f;
                 return;
             }
 
             if (!_pullbackStarted)
             {
                 _pullbackStarted = true;
-                _pullbackStartPos = mainCamera.transform.position;
-                _pullbackStartRot = mainCamera.transform.rotation;
+                Transform refT = vcamStepOut != null ? vcamStepOut.transform : mainCamera.transform;
+                _pullbackStartPos = refT.position;
+                _pullbackStartRot = refT.rotation;
             }
 
             float p = Mathf.Clamp01((_phaseElapsed - pullbackStart) / pullbackDuration);
@@ -545,8 +634,8 @@ namespace LostInFolds.Dungeon
             Vector3 p2 = player.transform.position + _gameplayFollowOffset;
             float inv = 1f - smooth;
             Vector3 camPos = (inv * inv) * p0 + (2f * inv * smooth) * p1 + (smooth * smooth) * p2;
-            mainCamera.transform.position = camPos;
 
+            Quaternion camRot;
             Vector3 kimiFocus = player.transform.position + new Vector3(0f, 0.85f, 0f);
             const float lookSwingEnd = 0.38f;
             if (p < lookSwingEnd)
@@ -556,16 +645,20 @@ namespace LostInFolds.Dungeon
                 Vector3 l0 = _pullbackStartPos + (_pullbackStartRot * Vector3.forward) * 6f;
                 Vector3 l1 = player.transform.position + new Vector3(1.5f, 0.6f, -6.5f);
                 Vector3 lookTarget = (lInv * lInv) * l0 + (2f * lInv * lt) * l1 + (lt * lt) * kimiFocus;
-                mainCamera.transform.rotation = Quaternion.LookRotation((lookTarget - camPos).normalized, Vector3.up);
+                camRot = Quaternion.LookRotation((lookTarget - camPos).normalized, Vector3.up);
             }
             else
             {
                 float alignT = Mathf.SmoothStep(0f, 1f, (p - lookSwingEnd) / (1f - lookSwingEnd));
                 Quaternion lookKimi = Quaternion.LookRotation((kimiFocus - camPos).normalized, Vector3.up);
-                mainCamera.transform.rotation = Quaternion.Slerp(lookKimi, _gameplayCamRot, alignT);
+                camRot = Quaternion.Slerp(lookKimi, _gameplayCamRot, alignT);
             }
 
-            mainCamera.fieldOfView = Mathf.Lerp(66f, _gameplayFov, smooth);
+            SetVcamPose(vcamStepOut, camPos, camRot, Mathf.Lerp(66f, _gameplayFov, smooth));
+            if (stepOutNoise != null)
+            {
+                stepOutNoise.AmplitudeGain = Mathf.Lerp(0.32f, 0f, smooth);
+            }
 
             if (p >= 1f)
             {
@@ -601,8 +694,96 @@ namespace LostInFolds.Dungeon
             jammedDoorLeaf.localRotation = Quaternion.Euler(euler);
         }
 
+        private void SetActiveVcam(CinemachineCamera activeCam, float blendSeconds, bool instantCut)
+        {
+            if (cinemachineBrain != null)
+            {
+                cinemachineBrain.DefaultBlend = instantCut
+                    ? new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f)
+                    : new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, blendSeconds);
+            }
+
+            SetVcamPriority(vcamBlackout, vcamBlackout == activeCam ? 40 : 10);
+            SetVcamPriority(vcamStandAndDoor, vcamStandAndDoor == activeCam ? 40 : 10);
+            SetVcamPriority(vcamStepOut, vcamStepOut == activeCam ? 40 : 10);
+        }
+
+        private static void SetVcamPriority(CinemachineCamera vcam, int priority)
+        {
+            if (vcam != null)
+            {
+                vcam.Priority = new PrioritySettings { Enabled = true, Value = priority };
+            }
+        }
+
+        private void SetVcamPose(CinemachineCamera vcam, Vector3 worldPos, Quaternion worldRot, float fov)
+        {
+            if (vcam != null)
+            {
+                vcam.transform.SetPositionAndRotation(worldPos, worldRot);
+                var lens = vcam.Lens;
+                lens.FieldOfView = fov;
+                vcam.Lens = lens;
+            }
+            else if (mainCamera != null)
+            {
+                mainCamera.transform.SetPositionAndRotation(worldPos, worldRot);
+                mainCamera.fieldOfView = fov;
+            }
+        }
+
+        private void ApplyCutsceneShaderState(bool usePrologShader)
+        {
+            if (_urpCameraData == null && mainCamera != null)
+            {
+                _urpCameraData = mainCamera.GetComponent<UniversalAdditionalCameraData>();
+            }
+
+            if (_urpCameraData != null)
+            {
+                if (usePrologShader)
+                {
+                    if (!_savedRenderState)
+                    {
+                        _origRenderPostProcessing = _urpCameraData.renderPostProcessing;
+                        _savedRenderState = true;
+                    }
+
+                    if (cutsceneRendererIndex >= 0)
+                    {
+                        _urpCameraData.SetRenderer(cutsceneRendererIndex);
+                    }
+                    _urpCameraData.renderPostProcessing = true;
+                }
+                else
+                {
+                    _urpCameraData.SetRenderer(gameplayRendererIndex >= 0 ? gameplayRendererIndex : 0);
+                    if (_savedRenderState)
+                    {
+                        _urpCameraData.renderPostProcessing = _origRenderPostProcessing;
+                    }
+                }
+            }
+
+            if (cutscenePostProcessVolume != null)
+            {
+                cutscenePostProcessVolume.weight = usePrologShader ? 1f : 0f;
+            }
+        }
+
         private void RestoreSafetyState()
         {
+            ApplyCutsceneShaderState(false);
+
+            if (cinemachineBrain != null)
+            {
+                cinemachineBrain.enabled = false;
+            }
+
+            SetVcamPriority(vcamBlackout, 10);
+            SetVcamPriority(vcamStandAndDoor, 10);
+            SetVcamPriority(vcamStepOut, 10);
+
             SetKimiVisible(true);
             if (carriageCollider != null)
             {
