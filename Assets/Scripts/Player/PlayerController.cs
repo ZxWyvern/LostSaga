@@ -48,6 +48,9 @@ namespace LostInFolds.Player
         private float _dodgeCooldownRemaining;
         private float _verticalVelocity;
         private Vector3 _planarVelocity;
+        private bool _hasScriptedMove;
+        private Vector3 _scriptedWorldDirection;
+        private bool _scriptedWalkSpeed;
 
         public bool IsDodging => _dodgeTimeRemaining > 0f;
         public bool IsInvulnerable => _iFrameTimeRemaining > 0f;
@@ -140,6 +143,19 @@ namespace LostInFolds.Player
         public void SetRootMotion(RootMotionSpeed source)
         {
             _rootMotion = source;
+        }
+
+        public void SetScriptedWorldMove(Vector3 worldDirection, bool walkSpeed = true)
+        {
+            _hasScriptedMove = worldDirection.sqrMagnitude > 0.0001f;
+            _scriptedWorldDirection = _hasScriptedMove ? worldDirection.normalized : Vector3.zero;
+            _scriptedWalkSpeed = walkSpeed;
+        }
+
+        public void ClearScriptedMove()
+        {
+            _hasScriptedMove = false;
+            _scriptedWorldDirection = Vector3.zero;
         }
 
         private Vector3 ApplyRootMotion(Vector3 inputVelocity)
@@ -264,6 +280,15 @@ namespace LostInFolds.Player
 
         private Vector3 ComputeWalkVelocity()
         {
+            if (_hasScriptedMove)
+            {
+                float scriptedSpeed = _tuningConfig != null
+                    ? (_scriptedWalkSpeed ? _tuningConfig.WalkSpeed : _tuningConfig.MoveSpeed)
+                    : 3.0f;
+                IsRunning = !_scriptedWalkSpeed;
+                return _scriptedWorldDirection * scriptedSpeed;
+            }
+
             Vector2 move = _inputReader != null ? _inputReader.MoveInput : Vector2.zero;
             Vector3 moveDirection = ToWorldDirection(move);
             if (moveDirection.sqrMagnitude > 1f)
@@ -311,6 +336,12 @@ namespace LostInFolds.Player
 
         private void UpdateAimDirection()
         {
+            if (_hasScriptedMove)
+            {
+                _aimDirection = _scriptedWorldDirection;
+                return;
+            }
+
             if (_inputReader == null)
             {
                 return;
