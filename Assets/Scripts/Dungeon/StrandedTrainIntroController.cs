@@ -7,19 +7,21 @@ using UnityEngine.UI;
 namespace LostInFolds.Dungeon
 {
     /// <summary>
-    /// Subnautica-inspired First-Person opening inside Kereta patahan in PrototypeScene:
-    /// 1) Groggy FPP wake-up inside the tilted sparking carriage,
-    /// 2) Forcing open the jammed exit door (press [E]/[Space] 3x or auto-pry fallback),
-    /// 3) Stepping out onto the PaperGrass while smoothly zooming out to FollowCameraController.
+    /// Subnautica-inspired First-Person opening inside Kereta patahan's wrecked cockpit in PrototypeScene:
+    /// 0) Unconscious blackout/blinks on the tilted floor looking at the burning kendali console + alarm,
+    /// 1) Slowly rising up, glancing at the pulled brake lever, turning and stepping toward the jammed door,
+    /// 2) Forcing open the jammed door (press [E]/[Space] 3x or auto-pry fallback),
+    /// 3) Stepping out onto PaperGrass while fading cabin alarm audio and smoothly zooming out to FollowCameraController.
     /// </summary>
     public sealed class StrandedTrainIntroController : MonoBehaviour
     {
         private enum IntroPhase
         {
-            WakeUp = 0,
-            PryDoor = 1,
-            StepOutAndPullback = 2,
-            Done = 3
+            UnconsciousBlackout = 0,
+            StandAndTurnToDoor = 1,
+            PryDoor = 2,
+            StepOutAndPullback = 3,
+            Done = 4
         }
 
         [Header("Scene References")]
@@ -30,11 +32,16 @@ namespace LostInFolds.Dungeon
         [SerializeField] private Transform carriageRoot;
         [SerializeField] private BoxCollider carriageCollider;
         [SerializeField] private Transform jammedDoorLeaf;
+        [SerializeField] private Transform cockpitConsoleLookTarget;
         [SerializeField] private Light cabinEmergencyLight;
+        [SerializeField] private Light cockpitFireLight;
 
         [Header("Materials & Audio")]
         [SerializeField] private Material handMaterial;
         [SerializeField] private Material cuffMaterial;
+        [SerializeField] private AudioClip alarmClip;
+        [SerializeField] private AudioClip sparkLoopClip;
+        [SerializeField] private AudioClip airLeakClip;
         [SerializeField] private AudioClip pryBumpClip;
         [SerializeField] private AudioClip doorOpenBurstClip;
 
@@ -47,8 +54,9 @@ namespace LostInFolds.Dungeon
         [SerializeField] private Vector3 doorOpenLocalEuler = new Vector3(4f, 14f, -4f);
 
         private static readonly Color WarmCreamColor = new Color(0.957f, 0.922f, 0.867f, 1f);
-        private static readonly Vector3 WakeLocalPos = new Vector3(-0.35f, -1.02f, 1.48f);
-        private static readonly Vector3 StandLocalPos = new Vector3(0.45f, -0.22f, 1.72f);
+        private static readonly Vector3 SlumpedLocalPos = new Vector3(-0.22f, -1.24f, -0.42f);
+        private static readonly Vector3 CockpitStandLocalPos = new Vector3(-0.08f, -0.22f, -0.22f);
+        private static readonly Vector3 DoorStandLocalPos = new Vector3(0.55f, -0.22f, 1.72f);
 
         private IntroPhase _phase = IntroPhase.Done;
         private float _phaseElapsed;
@@ -70,6 +78,9 @@ namespace LostInFolds.Dungeon
         private Transform _leftArmPivot;
         private Transform _rightArmPivot;
         private AudioSource _sfxSource;
+        private AudioSource _alarmSource;
+        private AudioSource _fireSparkSource;
+        private AudioSource _airLeakSource;
 
         private int _pryCount;
         private float _pryCooldown;
@@ -77,7 +88,9 @@ namespace LostInFolds.Dungeon
         private float _pryJoltRemaining;
         private float _doorSlideCurrent;
         private float _doorSlideTarget;
-        private float _baseLightIntensity;
+        private float _baseEmergencyIntensity;
+        private float _baseFireIntensity;
+        private float _nextAlarmBeepTime;
 
         private Vector3 _pullbackStartPos;
         private Quaternion _pullbackStartRot;
@@ -107,12 +120,28 @@ namespace LostInFolds.Dungeon
 
             if (cabinEmergencyLight != null)
             {
-                _baseLightIntensity = cabinEmergencyLight.intensity;
+                _baseEmergencyIntensity = cabinEmergencyLight.intensity;
             }
 
-            _sfxSource = gameObject.AddComponent<AudioSource>();
-            _sfxSource.playOnAwake = false;
-            _sfxSource.spatialBlend = 0f;
+            if (cockpitFireLight != null)
+            {
+                _baseFireIntensity = cockpitFireLight.intensity;
+            }
+
+            _sfxSource = Create2DAudioSource(false, 1f);
+            _alarmSource = Create2DAudioSource(true, 0.36f);
+            _fireSparkSource = Create2DAudioSource(true, 0.42f);
+            _airLeakSource = Create2DAudioSource(true, 0.35f);
+        }
+
+        private AudioSource Create2DAudioSource(bool loop, float volume)
+        {
+            var src = gameObject.AddComponent<AudioSource>();
+            src.playOnAwake = false;
+            src.spatialBlend = 0f;
+            src.loop = loop;
+            src.volume = volume;
+            return src;
         }
 
         private void Start()
@@ -150,11 +179,13 @@ namespace LostInFolds.Dungeon
             BuildUi();
             BuildFppHands();
             SetFppHandsActive(false);
+            StartCabinAudio();
 
-            _phase = IntroPhase.WakeUp;
+            _phase = IntroPhase.UnconsciousBlackout;
             _phaseElapsed = 0f;
             _totalElapsed = 0f;
-            ApplyWakeUpCamera(0f);
+            _nextAlarmBeepTime = 0.25f;
+            ApplyBlackoutCamera(0f);
         }
 
         private void Update()
@@ -168,12 +199,16 @@ namespace LostInFolds.Dungeon
             _phaseElapsed += dt;
             _totalElapsed += dt;
 
-            UpdateEmergencyLight(_totalElapsed);
+            UpdateCabinLighting(_totalElapsed);
+            UpdateCabinAlarm(_totalElapsed);
 
             switch (_phase)
             {
-                case IntroPhase.WakeUp:
-                    UpdateWakeUpPhase();
+                case IntroPhase.UnconsciousBlackout:
+                    UpdateUnconsciousBlackoutPhase();
+                    break;
+                case IntroPhase.StandAndTurnToDoor:
+                    UpdateStandAndTurnPhase();
                     break;
                 case IntroPhase.PryDoor:
                     UpdatePryDoorPhase(dt);
@@ -186,62 +221,158 @@ namespace LostInFolds.Dungeon
 
         private void OnDisable()
         {
+            StopCabinAudio();
             RestoreSafetyState();
         }
 
-        private void UpdateWakeUpPhase()
+        private void StartCabinAudio()
         {
-            const float wakeDuration = 1.75f;
-            float p = Mathf.Clamp01(_phaseElapsed / wakeDuration);
+            if (_fireSparkSource != null && sparkLoopClip != null)
+            {
+                _fireSparkSource.clip = sparkLoopClip;
+                _fireSparkSource.Play();
+            }
 
-            // Blink / eyelid fade in from Warm Cream
+            if (_airLeakSource != null && airLeakClip != null)
+            {
+                _airLeakSource.clip = airLeakClip;
+                _airLeakSource.Play();
+            }
+        }
+
+        private void UpdateCabinAlarm(float t)
+        {
+            if (_phase == IntroPhase.UnconsciousBlackout || _phase == IntroPhase.StandAndTurnToDoor || _phase == IntroPhase.PryDoor)
+            {
+                if (alarmClip != null && t >= _nextAlarmBeepTime)
+                {
+                    if (_alarmSource != null)
+                    {
+                        _alarmSource.PlayOneShot(alarmClip, 0.42f);
+                    }
+
+                    _nextAlarmBeepTime = t + 1.55f;
+                }
+            }
+        }
+
+        private void StopCabinAudio()
+        {
+            if (_alarmSource != null) _alarmSource.Stop();
+            if (_fireSparkSource != null) _fireSparkSource.Stop();
+            if (_airLeakSource != null) _airLeakSource.Stop();
+        }
+
+        private void UpdateUnconsciousBlackoutPhase()
+        {
+            const float blackoutDuration = 1.95f;
+            float p = Mathf.Clamp01(_phaseElapsed / blackoutDuration);
+
+            // Subnautica-like groggy eyelid blink (dark/cream fade in -> half blink -> open clearly)
             if (_fadeOverlay != null)
             {
-                float alpha = 1f - Mathf.Clamp01(_phaseElapsed / 0.85f);
-                Color c = WarmCreamColor;
+                float alpha;
+                if (p < 0.25f)
+                {
+                    alpha = Mathf.Lerp(1f, 0.35f, p / 0.25f);
+                }
+                else if (p < 0.45f)
+                {
+                    alpha = Mathf.Lerp(0.35f, 0.78f, (p - 0.25f) / 0.20f);
+                }
+                else
+                {
+                    alpha = Mathf.Lerp(0.78f, 0f, Mathf.Clamp01((p - 0.45f) / 0.45f));
+                }
+
+                Color c = Color.Lerp(new Color(0.05f, 0.05f, 0.07f, 1f), WarmCreamColor, 0.25f);
                 c.a = alpha;
                 _fadeOverlay.color = c;
             }
 
-            ApplyWakeUpCamera(p);
+            ApplyBlackoutCamera(p);
+
+            if (p >= 1f)
+            {
+                if (_fadeOverlay != null)
+                {
+                    Color clear = WarmCreamColor;
+                    clear.a = 0f;
+                    _fadeOverlay.color = clear;
+                }
+
+                _phase = IntroPhase.StandAndTurnToDoor;
+                _phaseElapsed = 0f;
+            }
+        }
+
+        private void ApplyBlackoutCamera(float p)
+        {
+            float breathe = Mathf.Sin(p * Mathf.PI * 2f) * 0.03f;
+            Vector3 localEye = SlumpedLocalPos + new Vector3(0f, breathe, 0f);
+            mainCamera.transform.position = carriageRoot.TransformPoint(localEye);
+
+            Vector3 consoleWorld = cockpitConsoleLookTarget != null
+                ? cockpitConsoleLookTarget.position
+                : carriageRoot.TransformPoint(new Vector3(0.15f, -0.75f, -3.1f));
+            Quaternion lookConsole = Quaternion.LookRotation((consoleWorld - mainCamera.transform.position).normalized, Vector3.up);
+            float slumpedRoll = Mathf.Lerp(28f, 22f, Mathf.SmoothStep(0f, 1f, p));
+            mainCamera.transform.rotation = lookConsole * Quaternion.Euler(0f, 0f, slumpedRoll);
+            mainCamera.fieldOfView = 66f;
+        }
+
+        private void UpdateStandAndTurnPhase()
+        {
+            const float totalStandAndWalk = 2.35f;
+            float p = Mathf.Clamp01(_phaseElapsed / totalStandAndWalk);
+
+            Vector3 consoleWorld = cockpitConsoleLookTarget != null
+                ? cockpitConsoleLookTarget.position
+                : carriageRoot.TransformPoint(new Vector3(0.15f, -0.75f, -3.1f));
+            Vector3 doorWorld = jammedDoorLeaf != null
+                ? jammedDoorLeaf.position
+                : carriageRoot.TransformPoint(new Vector3(2.16f, -0.30f, 1.72f));
+
+            Vector3 localEye;
+            float roll;
+            Vector3 lookTargetWorld;
+
+            if (p < 0.52f)
+            {
+                // Push up off the tilted floor while glancing at the burning console & pulled lever
+                float sp = Mathf.SmoothStep(0f, 1f, p / 0.52f);
+                localEye = Vector3.Lerp(SlumpedLocalPos, CockpitStandLocalPos, sp);
+                roll = Mathf.Lerp(22f, 0f, sp);
+                lookTargetWorld = Vector3.Lerp(consoleWorld, Vector3.Lerp(consoleWorld, doorWorld, 0.25f), sp);
+            }
+            else
+            {
+                // Turn right toward the daylight crack at the jammed door and walk up to it
+                float wp = Mathf.SmoothStep(0f, 1f, (p - 0.52f) / 0.48f);
+                float headBob = Mathf.Abs(Mathf.Sin(wp * Mathf.PI * 3f)) * 0.035f;
+                localEye = Vector3.Lerp(CockpitStandLocalPos, DoorStandLocalPos, wp) + new Vector3(0f, headBob, 0f);
+                roll = 0f;
+                lookTargetWorld = Vector3.Lerp(Vector3.Lerp(consoleWorld, doorWorld, 0.25f), doorWorld, Mathf.Clamp01(wp * 1.4f));
+            }
+
+            mainCamera.transform.position = carriageRoot.TransformPoint(localEye);
+            mainCamera.transform.rotation = Quaternion.LookRotation((lookTargetWorld - mainCamera.transform.position).normalized, Vector3.up) * Quaternion.Euler(0f, 0f, roll);
+            mainCamera.fieldOfView = Mathf.Lerp(66f, 64f, p);
 
             if (p >= 1f)
             {
                 _phase = IntroPhase.PryDoor;
                 _phaseElapsed = 0f;
                 _pryCount = 0;
-                _pryCooldown = 0.25f;
+                _pryCooldown = 0.20f;
                 _autoPryTimer = 1.15f;
                 SetFppHandsActive(true);
                 UpdatePromptText();
             }
         }
 
-        private void ApplyWakeUpCamera(float p)
-        {
-            float smooth = Mathf.SmoothStep(0f, 1f, p);
-            Vector3 localEye = Vector3.Lerp(WakeLocalPos, StandLocalPos, smooth);
-            mainCamera.transform.position = carriageRoot.TransformPoint(localEye);
-
-            Vector3 doorWorld = jammedDoorLeaf != null
-                ? jammedDoorLeaf.position
-                : carriageRoot.TransformPoint(new Vector3(2.16f, -0.30f, 1.70f));
-            Vector3 glanceOffset = Vector3.Lerp(new Vector3(-0.3f, -0.45f, -0.8f), new Vector3(0f, 0.05f, -0.15f), smooth);
-            Quaternion lookRot = Quaternion.LookRotation((doorWorld + glanceOffset - mainCamera.transform.position).normalized, Vector3.up);
-            float groggyRoll = Mathf.Lerp(14f, 0f, smooth);
-            mainCamera.transform.rotation = lookRot * Quaternion.Euler(0f, 0f, groggyRoll);
-            mainCamera.fieldOfView = 64f;
-        }
-
         private void UpdatePryDoorPhase(float dt)
         {
-            if (_fadeOverlay != null)
-            {
-                Color c = WarmCreamColor;
-                c.a = 0f;
-                _fadeOverlay.color = c;
-            }
-
             _pryCooldown = Mathf.Max(0f, _pryCooldown - dt);
             _autoPryTimer -= dt;
             _pryJoltRemaining = Mathf.Max(0f, _pryJoltRemaining - dt);
@@ -258,8 +389,7 @@ namespace LostInFolds.Dungeon
             float rattle = _pryJoltRemaining > 0f ? Mathf.Sin(_totalElapsed * 55f) * (_pryJoltRemaining / 0.28f) * 3.5f : 0f;
             SetDoorState(_doorSlideCurrent, rattle);
 
-            // Position FPP camera & animate prying paper hands
-            Vector3 camBasePos = carriageRoot.TransformPoint(StandLocalPos);
+            Vector3 camBasePos = carriageRoot.TransformPoint(DoorStandLocalPos);
             float joltNorm = _pryJoltRemaining / 0.28f;
             Vector3 shakeOffset = joltNorm > 0f
                 ? new Vector3(Mathf.Sin(_totalElapsed * 48f) * 0.03f, Mathf.Cos(_totalElapsed * 62f) * 0.03f, 0f) * joltNorm
@@ -332,7 +462,11 @@ namespace LostInFolds.Dungeon
             const float pullbackStart = 0.45f;
             const float pullbackDuration = 1.45f;
 
-            // Walk Kimi out through the open doorway onto the grass
+            // Fade cabin alarm & spark audio smoothly as Kimi exits into open air
+            float audioFade = 1f - Mathf.Clamp01(_phaseElapsed / 1.35f);
+            if (_fireSparkSource != null) _fireSparkSource.volume = 0.42f * audioFade;
+            if (_airLeakSource != null) _airLeakSource.volume = 0.35f * audioFade;
+
             Vector3 flatTarget = new Vector3(meadowPlayerStop.x, player.transform.position.y, meadowPlayerStop.z);
             Vector3 delta = flatTarget - player.transform.position;
             delta.y = 0f;
@@ -382,22 +516,18 @@ namespace LostInFolds.Dungeon
             }
         }
 
-        private void UpdateEmergencyLight(float t)
+        private void UpdateCabinLighting(float t)
         {
-            if (cabinEmergencyLight == null)
+            if (cabinEmergencyLight != null)
             {
-                return;
+                float pulse = 0.5f + 0.5f * Mathf.Sin(t * 8.5f);
+                cabinEmergencyLight.intensity = _baseEmergencyIntensity * Mathf.Lerp(0.20f, 1.35f, pulse);
             }
 
-            if (_phase == IntroPhase.WakeUp || _phase == IntroPhase.PryDoor)
+            if (cockpitFireLight != null)
             {
-                float pulse = 0.45f + 0.55f * Mathf.Sin(t * 7.5f);
-                float flicker = Mathf.PerlinNoise(t * 14f, 1.3f);
-                cabinEmergencyLight.intensity = _baseLightIntensity * Mathf.Lerp(0.35f, 1.25f, pulse * 0.65f + flicker * 0.35f);
-            }
-            else
-            {
-                cabinEmergencyLight.intensity = _baseLightIntensity * 0.7f;
+                float flicker = Mathf.PerlinNoise(t * 15f, 2.7f);
+                cockpitFireLight.intensity = _baseFireIntensity * Mathf.Lerp(0.55f, 1.30f, flicker);
             }
         }
 
@@ -444,6 +574,7 @@ namespace LostInFolds.Dungeon
         {
             _phase = IntroPhase.Done;
             _completed = true;
+            StopCabinAudio();
             RestoreSafetyState();
 
             if (_fppHandsRoot != null)
@@ -534,7 +665,7 @@ namespace LostInFolds.Dungeon
             rt.offsetMax = Vector2.zero;
 
             _fadeOverlay = imgGo.AddComponent<Image>();
-            _fadeOverlay.color = WarmCreamColor;
+            _fadeOverlay.color = new Color(0.06f, 0.06f, 0.08f, 1f);
             _fadeOverlay.raycastTarget = false;
 
             var promptGo = new GameObject("DoorPryPrompt");

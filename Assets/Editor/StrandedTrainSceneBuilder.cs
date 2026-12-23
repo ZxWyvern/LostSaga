@@ -27,6 +27,13 @@ namespace LostInFolds.Editor
         private const string AmberMatPath = "Assets/Materials/Mat_TrainAmberLight.mat";
         private const string KimiCreamMatPath = "Assets/Materials/Mat_KimiPaper_Cream.mat";
         private const string SparksPrefabPath = "Assets/PrologTrain/UnityTechnologies/ParticlePack/EffectExamples/Misc Effects/Prefabs/ElectricalSparks.prefab";
+        private const string SparkTexPath = "Assets/PrologTrain/UnityTechnologies/ParticlePack/EffectExamples/Misc Effects/Textures/SparkParticle.tif";
+        private const string KendaliFbxPath = "Assets/PrologTrain/3DAssets/kendali.fbx";
+        private const string SilverMatPath = "Assets/PrologTrain/Material & Texture/Material/Silver.mat";
+        private const string LeverRedMatPath = "Assets/PrologTrain/Materials/Mat_PrologLeverRed.mat";
+        private const string AlarmClipPath = "Assets/PrologTrain/_Project/Audio/OpenGameArtCC0/oga_incident_alarm.ogg";
+        private const string SparkLoopClipPath = "Assets/PrologTrain/_Project/Audio/SFX/SparkArcLoopClip.wav";
+        private const string AirLeakClipPath = "Assets/PrologTrain/_Project/Audio/Ambience/AirLeakLoopClip.wav";
         private const string DoorBumpClipPath = "Assets/PrologTrain/_Project/Audio/SFX/DoorLockSealClip.wav";
         private const string DoorOpenClipPath = "Assets/PrologTrain/_Project/Audio/SFX/DoorSlideOpenClip.wav";
 
@@ -57,10 +64,10 @@ namespace LostInFolds.Editor
             Transform car1 = PrepareCarriageRoot(page01.transform, "Kereta patahan", new Vector3(0.65f, 15.16f, -17.07f), new Vector3(346.2f, 351.9f, 0.1f));
             Transform car2 = PrepareCarriageRoot(page01.transform, "Kereta patahan(1)", new Vector3(-1.71f, 15.76f, -0.35f), new Vector3(10.4f, 351.9f, 359.7f));
 
-            BuildEngineCarriageVisuals(car1, slate, cream, charcoal, cardboard, glass, steel, amber, out Transform jammedDoor, out Light cabinLight);
+            BuildEngineCarriageVisuals(car1, slate, cream, charcoal, cardboard, glass, steel, amber, out Transform jammedDoor, out Transform consoleLook, out Light cabinLight, out Light fireLight);
             BuildPassengerCarriageVisuals(car2, slate, cream, charcoal, cardboard, glass, steel, amber);
             BuildGroundTracksAndDebris(page01.transform, cardboard, cream, steel, charcoal);
-            WireIntroController(car1, jammedDoor, cabinLight, slate);
+            WireIntroController(car1, jammedDoor, consoleLook, cabinLight, fireLight, slate);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, PrototypeScenePath);
@@ -104,35 +111,83 @@ namespace LostInFolds.Editor
             Material steel,
             Material amber,
             out Transform jammedDoorLeaf,
-            out Light cabinEmergencyLight)
+            out Transform consoleLookTarget,
+            out Light cabinEmergencyLight,
+            out Light cockpitFireLight)
         {
             var visuals = new GameObject("TrainVisuals").transform;
             visuals.SetParent(parent, false);
 
-            // Underframe chassis + HOLLOW cabin walls/floor/ceiling so FPP wake-up happens inside
+            // Underframe chassis + HOLLOW cabin walls/floor/ceiling matching PrologCutscene cockpit
             AddPart("ChassisSkirt", PrimitiveType.Cube, visuals, new Vector3(0f, -2.05f, 0.25f), new Vector3(4.30f, 0.72f, 12.2f), charcoal);
             AddPart("CabinFloor", PrimitiveType.Cube, visuals, new Vector3(0f, -1.72f, 0.75f), new Vector3(4.24f, 0.18f, 11.2f), charcoal);
             AddPart("CabinCeiling", PrimitiveType.Cube, visuals, new Vector3(0f, 1.30f, 0.75f), new Vector3(4.24f, 0.16f, 11.2f), cream);
             AddPart("LeftWall", PrimitiveType.Cube, visuals, new Vector3(-2.04f, -0.18f, 0.75f), new Vector3(0.20f, 3.05f, 11.2f), slate);
-            AddPart("FrontCabinBulkhead", PrimitiveType.Cube, visuals, new Vector3(0f, -0.18f, -4.75f), new Vector3(4.20f, 3.00f, 0.22f), charcoal);
+            AddPart("FrontCabinBulkhead", PrimitiveType.Cube, visuals, new Vector3(0f, -0.18f, -4.95f), new Vector3(4.20f, 3.00f, 0.22f), charcoal);
             AddPart("RightWallFront", PrimitiveType.Cube, visuals, new Vector3(2.04f, -0.18f, -2.05f), new Vector3(0.20f, 3.05f, 5.60f), slate);
             AddPart("RightWallRear", PrimitiveType.Cube, visuals, new Vector3(2.04f, -0.18f, 4.55f), new Vector3(0.20f, 3.05f, 3.60f), slate);
             AddPart("RightWallHeader", PrimitiveType.Cube, visuals, new Vector3(2.04f, 1.15f, 1.75f), new Vector3(0.20f, 0.42f, 2.00f), slate);
 
-            // Slumped interior benches & crash details visible in Subnautica-style FPP wake-up
+            // Cockpit Interior matching PrologCutscene: real kendali.fbx, pulled EmergencyBrakeLever (+42°), pipes & fire/smoke
             var interior = new GameObject("CabinInterior").transform;
             interior.SetParent(visuals, false);
-            float[] seatZ = { -2.8f, -0.4f, 2.1f, 4.3f };
-            for (int i = 0; i < seatZ.Length; i++)
+
+            var kendaliPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(KendaliFbxPath);
+            if (kendaliPrefab != null)
             {
-                float tilt = (i % 2 == 0 ? 10f : -14f);
-                AddPart($"SeatBase_{i}", PrimitiveType.Cube, interior, new Vector3(-1.32f, -1.32f, seatZ[i]), new Vector3(0.85f, 0.52f, 1.15f), slate, new Vector3(0f, 0f, tilt));
-                AddPart($"SeatBack_{i}", PrimitiveType.Cube, interior, new Vector3(-1.72f, -0.85f, seatZ[i]), new Vector3(0.22f, 0.92f, 1.15f), cardboard, new Vector3(0f, 0f, tilt - 8f));
+                var kendaliGo = PrefabUtility.InstantiatePrefab(kendaliPrefab, interior) as GameObject;
+                if (kendaliGo != null)
+                {
+                    kendaliGo.name = "CockpitConsole_Kendali";
+                    kendaliGo.transform.localPosition = new Vector3(0f, -0.92f, -3.55f);
+                    kendaliGo.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                    kendaliGo.transform.localScale = new Vector3(0.74f, 0.70f, 0.88f);
+                    foreach (var c in kendaliGo.GetComponentsInChildren<Collider>(true))
+                    {
+                        Object.DestroyImmediate(c);
+                    }
+                }
             }
+
+            // Pulled EmergencyBrakeLever (+42° pulled toward Kimi, continuity from PrologCutscene)
+            Material silverMat = AssetDatabase.LoadAssetAtPath<Material>(SilverMatPath) ?? steel;
+            Material leverRedMat = AssetDatabase.LoadAssetAtPath<Material>(LeverRedMatPath) ?? amber;
+            var leverRoot = new GameObject("CockpitEmergencyBrakeLever").transform;
+            leverRoot.SetParent(interior, false);
+            leverRoot.localPosition = new Vector3(0.56f, -0.92f, -2.92f);
+            leverRoot.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            AddPart("LeverPlate", PrimitiveType.Cube, leverRoot, Vector3.zero, new Vector3(0.13f, 0.02f, 0.095f), charcoal);
+            var leverPivot = new GameObject("LeverPivot").transform;
+            leverPivot.SetParent(leverRoot, false);
+            leverPivot.localPosition = new Vector3(0f, 0.015f, 0f);
+            leverPivot.localRotation = Quaternion.Euler(0f, 0f, 42f);
+            AddPart("LeverShaft", PrimitiveType.Cylinder, leverPivot, new Vector3(0f, 0.105f, 0f), new Vector3(0.018f, 0.105f, 0.018f), silverMat);
+            AddPart("LeverHandle", PrimitiveType.Cylinder, leverPivot, new Vector3(0f, 0.21f, 0f), new Vector3(0.032f, 0.068f, 0.032f), leverRedMat, new Vector3(90f, 0f, 0f));
+
+            var lookTargetGo = new GameObject("CockpitConsoleLookTarget");
+            lookTargetGo.transform.SetParent(interior, false);
+            lookTargetGo.transform.localPosition = new Vector3(0.18f, -0.78f, -2.98f);
+            consoleLookTarget = lookTargetGo.transform;
+
+            // Corridor pipes along cockpit walls matching PrologCutscene
+            AddPart("WallPipeLeftTop", PrimitiveType.Cylinder, interior, new Vector3(-1.86f, 0.96f, 0.2f), new Vector3(0.10f, 4.4f, 0.10f), charcoal, new Vector3(90f, 0f, 0f));
+            AddPart("WallPipeLeftBottom", PrimitiveType.Cylinder, interior, new Vector3(-1.86f, -1.42f, 0.2f), new Vector3(0.10f, 4.4f, 0.10f), charcoal, new Vector3(90f, 0f, 0f));
+            AddPart("WallPipeRightTop", PrimitiveType.Cylinder, interior, new Vector3(1.86f, 0.96f, -2.0f), new Vector3(0.10f, 2.5f, 0.10f), charcoal, new Vector3(90f, 0f, 0f));
+            AddPart("WallPipeRightBottom", PrimitiveType.Cylinder, interior, new Vector3(1.86f, -1.42f, -2.0f), new Vector3(0.10f, 2.5f, 0.10f), charcoal, new Vector3(90f, 0f, 0f));
+            AddPart("CeilingBlueStripBroken", PrimitiveType.Cube, interior, new Vector3(0f, 1.19f, -1.1f), new Vector3(0.24f, 0.05f, 4.6f), slate, new Vector3(2f, 4f, -6f));
+
+            // Crooked seats & scattered cockpit papers behind console
+            AddPart("SeatLeft_Base", PrimitiveType.Cube, interior, new Vector3(-1.32f, -1.32f, 2.1f), new Vector3(0.85f, 0.52f, 1.15f), slate, new Vector3(0f, 0f, -12f));
+            AddPart("SeatLeft_Back", PrimitiveType.Cube, interior, new Vector3(-1.72f, -0.85f, 2.1f), new Vector3(0.22f, 0.92f, 1.15f), cardboard, new Vector3(0f, 0f, -18f));
+            AddPart("SeatRear_Base", PrimitiveType.Cube, interior, new Vector3(-1.32f, -1.32f, 4.3f), new Vector3(0.85f, 0.52f, 1.15f), slate, new Vector3(0f, 0f, 10f));
+            AddPart("SeatRear_Back", PrimitiveType.Cube, interior, new Vector3(-1.72f, -0.85f, 4.3f), new Vector3(0.22f, 0.92f, 1.15f), cardboard, new Vector3(0f, 0f, 4f));
             AddPart("CabinDebrisCrate", PrimitiveType.Cube, interior, new Vector3(-0.35f, -1.40f, 3.65f), new Vector3(0.75f, 0.45f, 0.60f), cardboard, new Vector3(4f, 26f, -8f));
-            AddPart("CabinPaper1", PrimitiveType.Cube, interior, new Vector3(0.45f, -1.61f, 1.15f), new Vector3(0.42f, 0.02f, 0.55f), cream, new Vector3(0f, 22f, 0f));
-            AddPart("CabinPaper2", PrimitiveType.Cube, interior, new Vector3(-0.15f, -1.61f, 2.35f), new Vector3(0.38f, 0.02f, 0.50f), cream, new Vector3(0f, -34f, 0f));
+            AddPart("CabinPaper1", PrimitiveType.Cube, interior, new Vector3(0.25f, -1.61f, -0.85f), new Vector3(0.42f, 0.02f, 0.55f), cream, new Vector3(0f, 22f, 0f));
+            AddPart("CabinPaper2", PrimitiveType.Cube, interior, new Vector3(-0.25f, -1.61f, 0.65f), new Vector3(0.38f, 0.02f, 0.50f), cream, new Vector3(0f, -34f, 0f));
             AddPart("EmergencyStrip", PrimitiveType.Cube, interior, new Vector3(-0.85f, 1.18f, 1.40f), new Vector3(0.24f, 0.08f, 2.20f), amber);
+
+            // Cockpit fire flames, smoke & flickering flame light
+            BuildCockpitFireAndSmoke(interior, out cockpitFireLight);
 
             // Cream horizontal waist stripes (skipping doorway at +X z=+0.75..+2.75)
             AddPart("StripeLeft", PrimitiveType.Cube, visuals, new Vector3(-2.15f, -0.78f, 0.75f), new Vector3(0.05f, 0.24f, 11.1f), cream);
@@ -185,15 +240,15 @@ namespace LostInFolds.Editor
             AddPart("DoorHandleBar", PrimitiveType.Cube, openDoor, new Vector3(-0.09f, -0.05f, -0.58f), new Vector3(0.06f, 0.36f, 0.08f), steel);
             jammedDoorLeaf = openDoor;
 
-            // Moody flickering red-orange emergency cabin light + small doorway sparks
+            // Moody flickering red emergency alarm light + doorway & console sparks
             var doorLightGo = new GameObject("CabinEmergencyLight");
             doorLightGo.transform.SetParent(visuals, false);
-            doorLightGo.transform.localPosition = new Vector3(0.15f, 0.85f, 1.55f);
+            doorLightGo.transform.localPosition = new Vector3(0.10f, 0.85f, 0.65f);
             cabinEmergencyLight = doorLightGo.AddComponent<Light>();
             cabinEmergencyLight.type = LightType.Point;
-            cabinEmergencyLight.color = new Color(1.0f, 0.44f, 0.18f, 1f);
-            cabinEmergencyLight.intensity = 3.8f;
-            cabinEmergencyLight.range = 7.5f;
+            cabinEmergencyLight.color = new Color(1.0f, 0.22f, 0.14f, 1f);
+            cabinEmergencyLight.intensity = 4.2f;
+            cabinEmergencyLight.range = 8.5f;
 
             var sparksPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SparksPrefabPath);
             if (sparksPrefab != null)
@@ -203,7 +258,15 @@ namespace LostInFolds.Editor
                 {
                     cabinSpark.name = "CabinDoorSparks";
                     cabinSpark.transform.localPosition = new Vector3(1.82f, -0.25f, 0.88f);
-                    cabinSpark.transform.localScale = Vector3.one * 0.24f;
+                    cabinSpark.transform.localScale = Vector3.one * 0.22f;
+                }
+
+                var consoleSpark = PrefabUtility.InstantiatePrefab(sparksPrefab, interior) as GameObject;
+                if (consoleSpark != null)
+                {
+                    consoleSpark.name = "CockpitConsoleSparks";
+                    consoleSpark.transform.localPosition = new Vector3(-0.35f, -0.68f, -2.95f);
+                    consoleSpark.transform.localScale = Vector3.one * 0.34f;
                 }
             }
 
@@ -341,7 +404,79 @@ namespace LostInFolds.Editor
             }
         }
 
-        private static void WireIntroController(Transform car1, Transform jammedDoor, Light cabinLight, Material slateMat)
+        private static void BuildCockpitFireAndSmoke(Transform interior, out Light fireLight)
+        {
+            Texture2D sparkTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SparkTexPath);
+            Material fireMat = CreateOrLoadSoftParticleMat("Assets/Materials/Mat_CabinFireParticle.mat", sparkTex, new Color(1f, 0.56f, 0.16f, 0.9f), true);
+            Material smokeMat = CreateOrLoadSoftParticleMat("Assets/Materials/Mat_CabinSmokeParticle.mat", sparkTex, new Color(0.24f, 0.23f, 0.25f, 0.55f), false);
+
+            Vector3[] flameSpots =
+            {
+                new Vector3(-0.48f, -0.78f, -3.12f),
+                new Vector3(0.32f, -0.72f, -3.32f)
+            };
+
+            for (int i = 0; i < flameSpots.Length; i++)
+            {
+                var flameGo = new GameObject($"CockpitFireFlames_{i}");
+                flameGo.transform.SetParent(interior, false);
+                flameGo.transform.localPosition = flameSpots[i];
+                var ps = flameGo.AddComponent<ParticleSystem>();
+                var main = ps.main;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.65f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.45f, 1.05f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.55f);
+                main.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(1.0f, 0.78f, 0.24f, 0.92f),
+                    new Color(1.0f, 0.28f, 0.06f, 0.75f));
+                main.maxParticles = 40;
+                var em = ps.emission;
+                em.rateOverTime = 24f;
+                var sh = ps.shape;
+                sh.shapeType = ParticleSystemShapeType.Cone;
+                sh.angle = 22f;
+                sh.radius = 0.18f;
+                sh.rotation = new Vector3(-90f, 0f, 0f);
+                var sol = ps.sizeOverLifetime;
+                sol.enabled = true;
+                sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.7f), new Keyframe(0.35f, 1.1f), new Keyframe(1f, 0f)));
+                var psr = flameGo.GetComponent<ParticleSystemRenderer>();
+                psr.sharedMaterial = fireMat;
+            }
+
+            var smokeGo = new GameObject("CockpitFireSmoke");
+            smokeGo.transform.SetParent(interior, false);
+            smokeGo.transform.localPosition = new Vector3(-0.12f, -0.58f, -3.15f);
+            var sps = smokeGo.AddComponent<ParticleSystem>();
+            var smain = sps.main;
+            smain.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
+            smain.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+            smain.startSize = new ParticleSystem.MinMaxCurve(0.55f, 1.25f);
+            smain.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.28f, 0.26f, 0.28f, 0.45f),
+                new Color(0.14f, 0.14f, 0.16f, 0.28f));
+            smain.maxParticles = 50;
+            var sem = sps.emission;
+            sem.rateOverTime = 14f;
+            var ssh = sps.shape;
+            ssh.shapeType = ParticleSystemShapeType.Cone;
+            ssh.angle = 30f;
+            ssh.radius = 0.35f;
+            ssh.rotation = new Vector3(-90f, 0f, 0f);
+            var spsr = smokeGo.GetComponent<ParticleSystemRenderer>();
+            spsr.sharedMaterial = smokeMat;
+
+            var fireLightGo = new GameObject("CockpitFireLight");
+            fireLightGo.transform.SetParent(interior, false);
+            fireLightGo.transform.localPosition = new Vector3(-0.15f, -0.45f, -2.85f);
+            fireLight = fireLightGo.AddComponent<Light>();
+            fireLight.type = LightType.Point;
+            fireLight.color = new Color(1.0f, 0.50f, 0.14f, 1f);
+            fireLight.intensity = 3.6f;
+            fireLight.range = 6.5f;
+        }
+
+        private static void WireIntroController(Transform car1, Transform jammedDoor, Transform consoleLook, Light cabinLight, Light fireLight, Material slateMat)
         {
             GameObject gameSystems = GameObject.Find("GameSystems") ?? GameObject.Find("Player");
             if (gameSystems == null)
@@ -369,9 +504,14 @@ namespace LostInFolds.Editor
             so.FindProperty("carriageRoot").objectReferenceValue = car1;
             so.FindProperty("carriageCollider").objectReferenceValue = car1 != null ? car1.GetComponent<BoxCollider>() : null;
             so.FindProperty("jammedDoorLeaf").objectReferenceValue = jammedDoor;
+            so.FindProperty("cockpitConsoleLookTarget").objectReferenceValue = consoleLook;
             so.FindProperty("cabinEmergencyLight").objectReferenceValue = cabinLight;
+            so.FindProperty("cockpitFireLight").objectReferenceValue = fireLight;
             so.FindProperty("handMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(KimiCreamMatPath) ?? AssetDatabase.LoadAssetAtPath<Material>(PaperCreamMatPath);
             so.FindProperty("cuffMaterial").objectReferenceValue = slateMat;
+            so.FindProperty("alarmClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AlarmClipPath);
+            so.FindProperty("sparkLoopClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SparkLoopClipPath);
+            so.FindProperty("airLeakClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AirLeakClipPath);
             so.FindProperty("pryBumpClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(DoorBumpClipPath);
             so.FindProperty("doorOpenBurstClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(DoorOpenClipPath);
             so.ApplyModifiedPropertiesWithoutUndo();
@@ -462,6 +602,28 @@ namespace LostInFolds.Editor
 
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Material CreateOrLoadSoftParticleMat(string path, Texture2D tex, Color color, bool additive)
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+
+            if (tex != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
             EditorUtility.SetDirty(mat);
             return mat;
         }
