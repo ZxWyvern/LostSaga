@@ -78,9 +78,9 @@ namespace LostInFolds.Editor
             Vector3 c2Focus = carriageRoot.TransformPoint(new Vector3(1.75f, -0.76f, 1.42f));
             CinemachineCamera vcam02 = CreateVcam(rigRoot, "VCam_02_DoorSide", c2Pos, Quaternion.LookRotation((c2Focus - c2Pos).normalized, Vector3.up), 50f, mildNoise, 0.10f, 0.65f);
 
-            Vector3 c3Pos = carriageRoot.TransformPoint(new Vector3(-0.35f, -0.42f, 0.15f));
-            Vector3 c3Focus = carriageRoot.TransformPoint(new Vector3(1.88f, -0.68f, 1.35f));
-            CinemachineCamera vcam03 = CreateVcam(rigRoot, "VCam_03_DoorBreach", c3Pos, Quaternion.LookRotation((c3Focus - c3Pos).normalized, Vector3.up), 50f, mildNoise, 0.14f, 0.85f);
+            Vector3 c3Pos = carriageRoot.TransformPoint(new Vector3(-0.32f, -0.34f, -0.62f));
+            Vector3 c3Focus = carriageRoot.TransformPoint(new Vector3(1.85f, -0.62f, 0.85f));
+            CinemachineCamera vcam03 = CreateVcam(rigRoot, "VCam_03_DoorBreach", c3Pos, Quaternion.LookRotation((c3Focus - c3Pos).normalized, Vector3.up), 50f, mildNoise, 0.12f, 0.80f);
 
             Vector3 c4Pos = new Vector3(9.35f, 14.08f, -17.95f);
             Vector3 c4Focus = new Vector3(5.05f, 14.02f, -15.20f);
@@ -150,7 +150,7 @@ namespace LostInFolds.Editor
             AnimationClip layToIdle = LoadClip(Ual2FbxPath, "Armature|LayToIdle");
             AnimationClip idleLoop = LoadClip(Ual1FbxPath, "Armature|Idle_Loop");
             AnimationClip walkLoop = LoadClip(Ual1FbxPath, "Armature|Walk_Loop");
-            AnimationClip pushLoop = LoadClip(Ual1FbxPath, "Armature|Push_Loop");
+            AnimationClip interactClip = LoadClip(Ual1FbxPath, "Armature|Interact");
             AnimationClip hitKnockback = LoadClip(Ual2FbxPath, "Armature|Hit_Knockback");
             AnimationClip crouchIdle = LoadClip(Ual1FbxPath, "Armature|Crouch_Idle_Loop");
             AnimationClip idleNo = LoadClip(Ual2FbxPath, "Armature|Idle_No_Loop");
@@ -160,11 +160,12 @@ namespace LostInFolds.Editor
             // Beat 1B: Slowly push up from floor (4.45 - 7.85s) -> stand dazed looking around (7.50 - 10.25s)
             AddAnimClip(kimiTrack, layToIdle, "SlowWakeUp", 4.45, 3.40, 0.42f, 0.35, 0.35, 0.16);
             AddAnimClip(kimiTrack, idleNo, "ProcessShock", 7.50, 2.75, 0.85f, 0.35, 0.35, 0.0);
-            // Beat 2: Slow staggered walk to jammed right airlock door (9.95 - 14.65s) -> wait at door for [E]
+            // Beat 2: Slow staggered walk to airlock emergency panel (9.95 - 14.65s) -> wait for [E]
             AddAnimClip(kimiTrack, walkLoop, "WalkStagger", 9.95, 4.70, 0.56f, 0.35, 0.30, 0.0);
-            AddAnimClip(kimiTrack, idleLoop, "WaitAtDoor", 14.35, 0.65, 0.85f, 0.30, 0.20, 0.0);
-            // Beat 3: Slide door sideways along +Z after [E] (14.85 - 17.50s)
-            AddAnimClip(kimiTrack, pushLoop, "SlideDoorSideways", 14.85, 2.65, 0.85f, 0.20, 0.25, 0.0);
+            AddAnimClip(kimiTrack, idleLoop, "WaitAtPanel", 14.35, 0.65, 0.85f, 0.30, 0.20, 0.0);
+            // Beat 3: Press emergency override button (14.85 - 16.65s) -> walk out through opening door (16.45 - 17.65s)
+            AddAnimClip(kimiTrack, interactClip, "PressOverrideButton", 14.85, 1.80, 1.10f, 0.20, 0.25, 0.0);
+            AddAnimClip(kimiTrack, walkLoop, "StepToDoorway", 16.45, 1.20, 0.90f, 0.25, 0.20, 0.0);
             // Beat 4: Stumble out onto grass -> longer exhausted kneel -> stand & look around
             AddAnimClip(kimiTrack, hitKnockback, "StumbleOut", 17.40, 1.00, 0.82f, 0.20, 0.25, 0.0);
             AddAnimClip(kimiTrack, crouchIdle, "KneelGrass", 18.15, 3.30, 0.78f, 0.25, 0.45, 0.0);
@@ -230,9 +231,9 @@ namespace LostInFolds.Editor
             Vector3 pWake = car1.TransformPoint(new Vector3(-0.12f, -1.62f, -1.70f));
             Vector3 pMid1 = car1.TransformPoint(new Vector3(0.32f, -1.62f, -0.78f));
             Vector3 pMidPause = car1.TransformPoint(new Vector3(0.68f, -1.62f, -0.22f));
-            Vector3 pMid2 = car1.TransformPoint(new Vector3(1.18f, -1.62f, 0.28f));
-            Vector3 pDoorStart = car1.TransformPoint(new Vector3(1.78f, -1.62f, 0.44f));
-            Vector3 pDoorSlideEnd = car1.TransformPoint(new Vector3(1.80f, -1.62f, 1.98f));
+            Vector3 pMid2 = car1.TransformPoint(new Vector3(0.95f, -1.62f, -0.05f));
+            Vector3 pDoorStart = car1.TransformPoint(new Vector3(1.16f, -1.62f, 0.14f));
+            Vector3 pDoorExitStep = car1.TransformPoint(new Vector3(1.42f, -1.62f, 0.95f));
             Vector3 pThreshold = new Vector3(3.30f, 13.32f, -15.20f);
             Vector3 pCollapse = new Vector3(5.20f, 13.32f, -15.18f);
 
@@ -244,16 +245,16 @@ namespace LostInFolds.Editor
             lookDoorWalk.y = 0f;
             float yawWalkDoor = Quaternion.LookRotation(lookDoorWalk.normalized, Vector3.up).eulerAngles.y;
 
-            // Angle ~40 deg into AirlockHandleBar (x=1.98, z=1.05) so Push_Loop hands physically press the handle & door panel along +Z
-            Vector3 lookSlideRail = car1.TransformPoint(new Vector3(1.98f, -1.62f, 1.05f)) - pDoorStart;
-            lookSlideRail.y = 0f;
-            float yawSlideDoor = Quaternion.LookRotation(lookSlideRail.normalized, Vector3.up).eulerAngles.y;
+            // Face straight into the glowing AirlockOverridePanel on the right wall (+X local)
+            Vector3 lookPanel = car1.TransformPoint(new Vector3(1.78f, -1.62f, 0.14f)) - pDoorStart;
+            lookPanel.y = 0f;
+            float yawPanel = Quaternion.LookRotation(lookPanel.normalized, Vector3.up).eulerAngles.y;
 
             // Unwrap yaw angles smoothly to avoid 360-degree spin artifacts
             float y0 = yawWake;
             float yWalk = UnwrapAngle(y0, yawWalkDoor);
-            float ySlide = UnwrapAngle(yWalk, yawSlideDoor);
-            float yOut = UnwrapAngle(ySlide, 92f);
+            float yPanel = UnwrapAngle(yWalk, yawPanel);
+            float yOut = UnwrapAngle(yPanel, 92f);
             float yLookTrain = UnwrapAngle(yOut, 20f);
             float yLookMeadow = UnwrapAngle(yLookTrain, 132f);
             float yFinal = UnwrapAngle(yLookMeadow, 90f);
@@ -261,29 +262,29 @@ namespace LostInFolds.Editor
             var posX = new AnimationCurve(
                 Key(0.0f, pWake.x), Key(10.0f, pWake.x),
                 Key(11.35f, pMid1.x), Key(12.10f, pMidPause.x), Key(12.60f, pMidPause.x),
-                Key(13.65f, pMid2.x), Key(14.65f, pDoorStart.x), Key(15.05f, pDoorStart.x),
-                Key(17.15f, pDoorSlideEnd.x), Key(17.75f, pThreshold.x), Key(18.55f, pCollapse.x),
+                Key(13.65f, pMid2.x), Key(14.65f, pDoorStart.x), Key(16.45f, pDoorStart.x),
+                Key(17.15f, pDoorExitStep.x), Key(17.85f, pThreshold.x), Key(18.60f, pCollapse.x),
                 Key(23.85f, pCollapse.x), Key(26.60f, meadowStop.x), Key(27.2f, meadowStop.x));
 
             var posY = new AnimationCurve(
                 Key(0.0f, pWake.y), Key(10.0f, pWake.y),
                 Key(11.35f, pMid1.y), Key(12.10f, pMidPause.y), Key(12.60f, pMidPause.y),
-                Key(13.65f, pMid2.y), Key(14.65f, pDoorStart.y), Key(15.05f, pDoorStart.y),
-                Key(17.15f, pDoorSlideEnd.y), Key(17.75f, pThreshold.y), Key(18.55f, pCollapse.y),
+                Key(13.65f, pMid2.y), Key(14.65f, pDoorStart.y), Key(16.45f, pDoorStart.y),
+                Key(17.15f, pDoorExitStep.y), Key(17.85f, pThreshold.y), Key(18.60f, pCollapse.y),
                 Key(23.85f, pCollapse.y), Key(26.60f, meadowStop.y), Key(27.2f, meadowStop.y));
 
             var posZ = new AnimationCurve(
                 Key(0.0f, pWake.z), Key(10.0f, pWake.z),
                 Key(11.35f, pMid1.z), Key(12.10f, pMidPause.z), Key(12.60f, pMidPause.z),
-                Key(13.65f, pMid2.z), Key(14.65f, pDoorStart.z), Key(15.05f, pDoorStart.z),
-                Key(17.15f, pDoorSlideEnd.z), Key(17.75f, pThreshold.z), Key(18.55f, pCollapse.z),
+                Key(13.65f, pMid2.z), Key(14.65f, pDoorStart.z), Key(16.45f, pDoorStart.z),
+                Key(17.15f, pDoorExitStep.z), Key(17.85f, pThreshold.z), Key(18.60f, pCollapse.z),
                 Key(23.85f, pCollapse.z), Key(26.60f, meadowStop.z), Key(27.2f, meadowStop.z));
 
             var rotY = new AnimationCurve(
                 Key(0.0f, y0), Key(9.6f, y0),
                 Key(10.6f, yWalk), Key(13.8f, yWalk),
-                Key(14.70f, ySlide), Key(17.20f, ySlide),
-                Key(18.10f, yOut), Key(21.10f, yOut),
+                Key(14.65f, yPanel), Key(16.40f, yPanel),
+                Key(17.30f, yOut), Key(21.10f, yOut),
                 Key(22.15f, yLookTrain), Key(23.25f, yLookMeadow),
                 Key(24.05f, yFinal), Key(27.2f, yFinal));
 
@@ -318,13 +319,13 @@ namespace LostInFolds.Editor
             Vector3 closedEuler = new Vector3(-2f, 4f, 2f);
             Vector3 openEuler = new Vector3(4f, 14f, -4f);
 
-            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.x", new AnimationCurve(Key(0f, closedPos.x), Key(15.05f, closedPos.x), Key(17.20f, openPos.x), Key(27.2f, openPos.x)));
+            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.x", new AnimationCurve(Key(0f, closedPos.x), Key(15.55f, closedPos.x), Key(17.25f, openPos.x), Key(27.2f, openPos.x)));
             clip.SetCurve(string.Empty, typeof(Transform), "localPosition.y", new AnimationCurve(Key(0f, closedPos.y), Key(27.2f, closedPos.y)));
-            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.z", new AnimationCurve(Key(0f, closedPos.z), Key(15.05f, closedPos.z), Key(15.80f, closedPos.z + 0.42f), Key(17.20f, openPos.z), Key(27.2f, openPos.z)));
+            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.z", new AnimationCurve(Key(0f, closedPos.z), Key(15.55f, closedPos.z), Key(16.05f, closedPos.z + 0.45f), Key(17.25f, openPos.z), Key(27.2f, openPos.z)));
 
-            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.x", new AnimationCurve(Key(0f, closedEuler.x), Key(15.05f, closedEuler.x), Key(17.20f, openEuler.x), Key(27.2f, openEuler.x)));
-            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.y", new AnimationCurve(Key(0f, closedEuler.y), Key(15.05f, closedEuler.y), Key(17.20f, openEuler.y), Key(27.2f, openEuler.y)));
-            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.z", new AnimationCurve(Key(0f, closedEuler.z), Key(15.05f, closedEuler.z), Key(17.20f, openEuler.z), Key(27.2f, openEuler.z)));
+            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.x", new AnimationCurve(Key(0f, closedEuler.x), Key(15.55f, closedEuler.x), Key(17.25f, openEuler.x), Key(27.2f, openEuler.x)));
+            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.y", new AnimationCurve(Key(0f, closedEuler.y), Key(15.55f, closedEuler.y), Key(17.25f, openEuler.y), Key(27.2f, openEuler.y)));
+            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.z", new AnimationCurve(Key(0f, closedEuler.z), Key(15.55f, closedEuler.z), Key(17.25f, openEuler.z), Key(27.2f, openEuler.z)));
 
             AssetDatabase.CreateAsset(clip, path);
             return clip;

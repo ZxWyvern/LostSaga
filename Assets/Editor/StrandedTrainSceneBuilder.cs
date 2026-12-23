@@ -390,6 +390,14 @@ namespace LostInFolds.Editor
             lookTargetGo.transform.SetParent(interior, false);
             lookTargetGo.transform.localPosition = new Vector3(0f, -0.74f, -3.35f);
             consoleLookTarget = lookTargetGo.transform;
+
+            // Emergency Airlock Override Button Panel mounted on right cabin wall beside doorway crack
+            var panelRoot = new GameObject("AirlockOverridePanel").transform;
+            panelRoot.SetParent(interior, false);
+            panelRoot.localPosition = new Vector3(1.76f, -0.42f, 0.14f);
+            AddPart("PanelHousing", PrimitiveType.Cube, panelRoot, Vector3.zero, new Vector3(0.08f, 0.34f, 0.24f), pal.Gunmetal);
+            AddPart("PanelIndicator", PrimitiveType.Cube, panelRoot, new Vector3(-0.045f, 0.09f, 0f), new Vector3(0.02f, 0.05f, 0.16f), pal.CyanGlow);
+            AddPart("OverrideButton", PrimitiveType.Cube, panelRoot, new Vector3(-0.055f, -0.04f, 0f), new Vector3(0.04f, 0.11f, 0.11f), pal.Amber);
         }
 
         private static void BuildFallbackBrakeLever(Transform interior, MaterialPalette pal)

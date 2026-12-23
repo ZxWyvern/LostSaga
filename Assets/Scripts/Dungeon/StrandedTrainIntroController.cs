@@ -375,7 +375,7 @@ namespace LostInFolds.Dungeon
             }
             else if (tlTime >= 11.0 && tlTime < 14.4)
             {
-                SetSubtitle("Pintu airlock kanan sedikit terbuka — ayo geser pintunya!", 1f);
+                SetSubtitle("Panel darurat pintu airlock masih menyala — coba tekan tombolnya!", 1f);
             }
             else if (tlTime >= 18.4 && tlTime < 21.0)
             {
@@ -591,7 +591,7 @@ namespace LostInFolds.Dungeon
             Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             _promptText = CreateHudText(canvasGo.transform, "DoorPrompt", uiFont, 32, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 128f), new Vector2(880f, 64f), WarmCreamColor);
-            _promptText.text = "Tekan [E] — Geser Pintu Airlock";
+            _promptText.text = "Tekan [E] — Tekan Tombol Darurat Pintu";
             _promptGroup = _promptText.gameObject.AddComponent<CanvasGroup>();
             _promptGroup.alpha = 0f;
 
