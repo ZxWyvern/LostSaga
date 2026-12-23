@@ -13,6 +13,9 @@ MonoBehaviour:
   m_Name: DefaultGameTuning
   m_EditorClassIdentifier: Assembly-CSharp::LostInFolds.Data.GameTuningConfig
   moveSpeed: 5
+  walkSpeed: 2.4
+  accelerationSeconds: 0.14
+  decelerationSeconds: 0.12
   meleeSpeedMultiplier: 0.7
   dodgeDuration: 0.25
   dodgeIFrames: 0.2
@@ -36,3 +39,17 @@ MonoBehaviour:
   healthUpgradeBonus: 25
   damageUpgradeMultiplier: 1.25
   paperPerVillager: 10
+  inputBufferSeconds: 0.12
+  knockbackForce: 6.5
+  enemyTelegraphSeconds: 0.35
+  enemyStunSeconds: 0.35
+  cameraFollowSmoothSeconds: 0.25
+  cameraChaseZoomOutMultiplier: 1.1
+  pageFoldSeconds: 0.6
+  pageTurnSeconds: 1.5
+  pageUnfoldSeconds: 1.5
+  pagePopOvershoot: 1.7
+  pageTurnFieldOfView: 46
+  pageZoomSeconds: 0.8
+  cliffClimbSeconds: 0.85
+  cliffHopSeconds: 0.55

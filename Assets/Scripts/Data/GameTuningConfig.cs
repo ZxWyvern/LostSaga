@@ -58,12 +58,19 @@ namespace LostInFolds.Data
         [SerializeField, Min(1f)] private float cameraChaseZoomOutMultiplier = 1.10f;
 
         [Header("Book Page Turn")]
-        [SerializeField, Min(0.05f)] private float pageFoldSeconds = 0.45f;
-        [SerializeField, Min(0.1f)] private float pageTurnSeconds = 1.1f;
-        [SerializeField, Min(0.05f)] private float pageUnfoldSeconds = 0.8f;
+        [SerializeField, Min(0.05f)] private float pageFoldSeconds = 0.6f;
+        [SerializeField, Min(0.1f)] private float pageTurnSeconds = 1.5f;
+        [SerializeField, Min(0.05f)] private float pageUnfoldSeconds = 1.5f;
         [Tooltip("How far pop-ups spring past full height. 0 = no bounce.")]
         [SerializeField, Range(0f, 4f)] private float pagePopOvershoot = 1.7f;
-        [SerializeField, Range(10f, 90f)] private float pageTurnFieldOfView = 45f;
+        [Tooltip("Wide view of the whole book while the page changes.")]
+        [SerializeField, Range(10f, 90f)] private float pageTurnFieldOfView = 46f;
+        [Tooltip("Time to pull back to the wide view, and to push in on Kimi again.")]
+        [SerializeField, Min(0.05f)] private float pageZoomSeconds = 0.8f;
+
+        [Header("Climbing")]
+        [SerializeField, Min(0.1f)] private float cliffClimbSeconds = 0.85f;
+        [SerializeField, Min(0.1f)] private float cliffHopSeconds = 0.55f;
 
         public float MoveSpeed => moveSpeed;
         public float WalkSpeed => walkSpeed;
@@ -109,5 +116,8 @@ namespace LostInFolds.Data
         public float PageUnfoldSeconds => pageUnfoldSeconds;
         public float PagePopOvershoot => pagePopOvershoot;
         public float PageTurnFieldOfView => pageTurnFieldOfView;
+        public float CliffClimbSeconds => cliffClimbSeconds;
+        public float CliffHopSeconds => cliffHopSeconds;
+        public float PageZoomSeconds => pageZoomSeconds;
     }
 }
