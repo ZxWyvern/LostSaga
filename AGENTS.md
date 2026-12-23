@@ -3,6 +3,7 @@
 Repository ini adalah proyek Unity **6000.3.8f1** (`URP 17.3.0`, `Input System 1.18.0`) untuk **Lost in Folds** (target **GGJ Next 2027**, deadline **15 Maret 2027**).
 
 > Peta konteks jangka panjang:
+> - [docs/HANDOFF.md](docs/HANDOFF.md) — status terkini codebase, hasil verifikasi, dan langkah berikutnya
 > - [docs/SSOT.md](docs/SSOT.md) — spesifikasi aktif, parameter tuning, input, palet, non-goals
 > - [docs/CONTEXT.md](docs/CONTEXT.md) — glosarium istilah domain & ambiguitas
 > - [docs/PLAN.md](docs/PLAN.md) — jadwal 8 minggu, tier A/B/C, gerbang keputusan, checklist rilis
