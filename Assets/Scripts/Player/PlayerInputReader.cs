@@ -6,7 +6,7 @@ namespace LostInFolds.Player
     /// <summary>
     /// Reads gameplay input via Unity Input System (WebGL-safe Keyboard/Mouse polling).
     /// Active bindings per SSOT: WASD move, Mouse aim, LMB fire, RMB Ruler Slash (Tier B),
-    /// Space dodge, E interact. Pause (P) is handled exclusively by PauseController.
+    /// Space dodge, E interact, Left Shift held to run (only where PlayerController enables walk/run). Pause (P) is handled exclusively by PauseController.
     /// No Tab pause and no Shift parry.
     /// </summary>
     public class PlayerInputReader : MonoBehaviour
@@ -18,6 +18,7 @@ namespace LostInFolds.Player
         public bool SlashPressedThisFrame { get; private set; }
         public bool DodgePressedThisFrame { get; private set; }
         public bool InteractPressedThisFrame { get; private set; }
+        public bool RunHeld { get; private set; }
 
         private void Update()
         {
@@ -39,12 +40,14 @@ namespace LostInFolds.Player
 
                 DodgePressedThisFrame = keyboard.spaceKey.wasPressedThisFrame;
                 InteractPressedThisFrame = keyboard.eKey.wasPressedThisFrame;
+                RunHeld = keyboard.leftShiftKey.isPressed;
             }
             else
             {
                 MoveInput = Vector2.zero;
                 DodgePressedThisFrame = false;
                 InteractPressedThisFrame = false;
+                RunHeld = false;
             }
 
             if (mouse != null)
@@ -70,6 +73,7 @@ namespace LostInFolds.Player
             SlashPressedThisFrame = false;
             DodgePressedThisFrame = false;
             InteractPressedThisFrame = false;
+            RunHeld = false;
         }
     }
 }

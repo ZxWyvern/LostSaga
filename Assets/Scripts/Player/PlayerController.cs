@@ -24,6 +24,10 @@ namespace LostInFolds.Player
         [SerializeField] private Camera _aimCamera;
         [SerializeField] private float _turnSpeedDegrees = 720f;
         [SerializeField] private float _gravity = -20f;
+        [Tooltip("World yaw that W moves toward. Match the scene camera's facing (0 = +Z, 270 = -X).")]
+        [SerializeField] private float _movementYawDegrees;
+        [Tooltip("On: walk by default, hold Left Shift to run at Move Speed. Off: always Move Speed.")]
+        [SerializeField] private bool _enableWalkRun;
 
         private CharacterController _characterController;
         private InputBuffer _dodgeBuffer;
@@ -143,7 +147,7 @@ namespace LostInFolds.Player
             Vector2 move = _inputReader != null ? _inputReader.MoveInput : Vector2.zero;
             if (move.sqrMagnitude > 0.01f)
             {
-                _dodgeDirection = new Vector3(move.x, 0f, move.y).normalized;
+                _dodgeDirection = ToWorldDirection(move).normalized;
             }
             else if (_aimDirection.sqrMagnitude > 0.01f)
             {
@@ -175,13 +179,18 @@ namespace LostInFolds.Player
             }
 
             Vector2 move = _inputReader != null ? _inputReader.MoveInput : Vector2.zero;
-            Vector3 moveDirection = new Vector3(move.x, 0f, move.y);
+            Vector3 moveDirection = ToWorldDirection(move);
             if (moveDirection.sqrMagnitude > 1f)
             {
                 moveDirection.Normalize();
             }
 
             float speed = _tuningConfig != null ? _tuningConfig.MoveSpeed : 5f;
+            if (_enableWalkRun && _tuningConfig != null && _inputReader != null && !_inputReader.RunHeld)
+            {
+                speed = _tuningConfig.WalkSpeed;
+            }
+
             if (_rulerSlash != null && _rulerSlash.IsSlashing)
             {
                 float meleePenalty = _tuningConfig != null ? _tuningConfig.MeleeSpeedMultiplier : 0.7f;
@@ -189,6 +198,11 @@ namespace LostInFolds.Player
             }
 
             return moveDirection * speed;
+        }
+
+        private Vector3 ToWorldDirection(Vector2 input)
+        {
+            return Quaternion.Euler(0f, _movementYawDegrees, 0f) * new Vector3(input.x, 0f, input.y);
         }
 
         private void ApplyGravity(float dt)

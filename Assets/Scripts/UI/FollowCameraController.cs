@@ -148,6 +148,16 @@ namespace LostInFolds.UI
             _currentLookAhead = Vector3.zero;
         }
 
+        /// <summary>
+        /// Changes the resting field of view. This component writes the camera's FOV every frame,
+        /// so other systems must go through here instead of setting it on the camera.
+        /// </summary>
+        public void SetBaseFieldOfView(float fieldOfView)
+        {
+            CacheCameraProjection();
+            _baseFov = fieldOfView;
+        }
+
         public void SnapToTarget()
         {
             if (target == null)
@@ -244,7 +254,7 @@ namespace LostInFolds.UI
             }
             else
             {
-                targetCamera.fieldOfView = Mathf.Clamp(_baseFov + (_punchZoomOffset * fovPunchStrength), 25f, 95f);
+                targetCamera.fieldOfView = Mathf.Clamp(_baseFov + (_punchZoomOffset * fovPunchStrength), Mathf.Min(25f, _baseFov), 95f);
             }
         }
 
