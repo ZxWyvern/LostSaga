@@ -114,6 +114,7 @@ namespace LostInFolds.Combat
                 bolt.SetExpiredCallback(_releaseProjectileCallback);
             }
 
+            EnsureBoltTrail(bolt);
             bolt.Initialize(direction, speed, baseDamage * damageMultiplier, ProjectileTeam.Player, gameObject, _pauseController, _projectileLifetime);
 
             _cooldownRemaining = cooldown;
@@ -123,6 +124,50 @@ namespace LostInFolds.Combat
             {
                 _gameManager.EventBus.Publish(new PlayerShotEvent(spawnPosition, direction));
             }
+        }
+
+        private void EnsureBoltTrail(Projectile bolt)
+        {
+            if (bolt == null)
+            {
+                return;
+            }
+
+            TrailRenderer trail = bolt.GetComponent<TrailRenderer>();
+            if (trail == null)
+            {
+                trail = bolt.gameObject.AddComponent<TrailRenderer>();
+                trail.time = 0.075f;
+                trail.minVertexDistance = 0.05f;
+                trail.startWidth = 0.06f;
+                trail.endWidth = 0.0f;
+                trail.numCapVertices = 2;
+                trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                trail.receiveShadows = false;
+
+                MeshRenderer renderer = bolt.GetComponent<MeshRenderer>();
+                if (renderer != null && renderer.sharedMaterial != null)
+                {
+                    trail.sharedMaterial = renderer.sharedMaterial;
+                }
+
+                Gradient gradient = new Gradient();
+                gradient.SetKeys(
+                    new[]
+                    {
+                        new GradientColorKey(new Color(0.957f, 0.922f, 0.867f), 0f),
+                        new GradientColorKey(new Color(0.478f, 0.553f, 0.651f), 1f)
+                    },
+                    new[]
+                    {
+                        new GradientAlphaKey(0.85f, 0f),
+                        new GradientAlphaKey(0f, 1f)
+                    });
+                trail.colorGradient = gradient;
+                bolt.RefreshTrailReference();
+            }
+
+            trail.Clear();
         }
 
         private void EnsurePool()

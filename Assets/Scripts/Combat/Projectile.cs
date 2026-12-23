@@ -19,6 +19,10 @@ namespace LostInFolds.Combat
     {
         [SerializeField] private float _maxLifetimeSeconds = 3.5f;
         [SerializeField] private float _hitRadius = 0.25f;
+        [SerializeField] private TrailRenderer _trailRenderer;
+
+        private const int MaxSphereCastHits = 8;
+        private readonly RaycastHit[] _hitBuffer = new RaycastHit[MaxSphereCastHits];
 
         private Vector3 _direction = Vector3.forward;
         private float _speed;
@@ -46,6 +50,14 @@ namespace LostInFolds.Combat
             _expiredCallback = callback;
         }
 
+        public void RefreshTrailReference()
+        {
+            if (_trailRenderer == null)
+            {
+                _trailRenderer = GetComponentInChildren<TrailRenderer>();
+            }
+        }
+
         public void Initialize(
             Vector3 direction,
             float speed,
@@ -68,6 +80,11 @@ namespace LostInFolds.Combat
             _initialized = true;
 
             transform.forward = _direction;
+
+            if (_trailRenderer != null)
+            {
+                _trailRenderer.Clear();
+            }
         }
 
         /// <summary>
@@ -100,6 +117,11 @@ namespace LostInFolds.Combat
             {
                 col.isTrigger = true;
             }
+
+            if (_trailRenderer == null)
+            {
+                _trailRenderer = GetComponentInChildren<TrailRenderer>();
+            }
         }
 
         private void Update()
@@ -125,10 +147,24 @@ namespace LostInFolds.Combat
             Vector3 step = _direction * (_speed * dt);
             float stepDistance = step.magnitude;
 
-            if (stepDistance > 0f && Physics.SphereCast(transform.position, _hitRadius, _direction, out RaycastHit hit, stepDistance))
+            if (stepDistance > 0f)
             {
-                HandleCollision(hit.collider, hit.point);
-                return;
+                int hitCount = Physics.SphereCastNonAlloc(
+                    transform.position,
+                    _hitRadius,
+                    _direction,
+                    _hitBuffer,
+                    stepDistance,
+                    ~0,
+                    QueryTriggerInteraction.Ignore);
+
+                if (hitCount > 0 && TryGetClosestValidHit(hitCount, out RaycastHit closestHit))
+                {
+                    if (HandleCollision(closestHit.collider, closestHit.point))
+                    {
+                        return;
+                    }
+                }
             }
 
             transform.position += step;
@@ -144,16 +180,47 @@ namespace LostInFolds.Combat
             HandleCollision(other, transform.position);
         }
 
-        private void HandleCollision(Collider other, Vector3 hitPoint)
+        private bool TryGetClosestValidHit(int hitCount, out RaycastHit closestHit)
+        {
+            closestHit = default;
+            float bestDistance = float.MaxValue;
+            bool found = false;
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit candidate = _hitBuffer[i];
+                Collider col = candidate.collider;
+                if (col == null || col.isTrigger || IsOwnerCollider(col))
+                {
+                    continue;
+                }
+
+                if (candidate.distance < bestDistance)
+                {
+                    bestDistance = candidate.distance;
+                    closestHit = candidate;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+
+        private bool IsOwnerCollider(Collider other)
+        {
+            return _owner != null && (other.gameObject == _owner || other.transform.IsChildOf(_owner.transform));
+        }
+
+        private bool HandleCollision(Collider other, Vector3 hitPoint)
         {
             if (other == null || other.isTrigger)
             {
-                return;
+                return false;
             }
 
-            if (_owner != null && (other.gameObject == _owner || other.transform.IsChildOf(_owner.transform)))
+            if (IsOwnerCollider(other))
             {
-                return;
+                return false;
             }
 
             IDamageable damageable = other.GetComponentInParent<IDamageable>();
@@ -161,21 +228,27 @@ namespace LostInFolds.Combat
             {
                 if (!CanHit(other.gameObject))
                 {
-                    return;
+                    return false;
                 }
 
                 damageable.TakeDamage(_damage, hitPoint);
                 Expire();
-                return;
+                return true;
             }
 
             Expire();
+            return true;
         }
 
         private void Expire()
         {
             _initialized = false;
             _elapsedLifetime = 0f;
+
+            if (_trailRenderer != null)
+            {
+                _trailRenderer.Clear();
+            }
 
             if (OnExpired != null)
             {
