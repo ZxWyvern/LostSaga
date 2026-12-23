@@ -13,6 +13,7 @@ Dokumen ini merangkum **status terkini codebase**, sistem yang sudah terimplemen
 - **Scene Vertical Slice & Gym:** `Assets/Scenes/MvpVerticalSlice.unity` (dibangun via `Assets/Editor/MvpSceneBuilder.cs`) dan `Assets/Scenes/MovementCombatGym.unity` (dibangun via `Assets/Editor/GymSceneBuilder.cs`), melengkapi `PrototypeScene.unity`, `SampleScene.unity`, dan `kimmyTestScene.unity`.
 - **Movement & Combat Gym (`Assets/Scripts/Core/GymSandboxController.cs`):** Sandbox runtime aman-WebGL (`Input System` + uGUI) dengan Zone A Slope Lab (`15°`/`30°`/`44°`/`55°`), Zone B Stairs & Step-Up Lab (`0.18m`/`0.28m`/`0.45m`), Zone C Dodge & Cover Course, serta summon musuh (`[1]`–`[5]`), Clear (`[C]`), Reset (`[R]`), God Mode (`[G]`), Eraser Chase (`[T]`), dan toggle aksesibilitas.
 - **Karakter & kamera gym (23 Des 2026):** Kimi (`Assets/Prefabs/KimiVisual.prefab`) menggantikan kapsul placeholder. `KimiCombatView.cs` + `CombatPoseModel.cs` menampilkan tembak (tangan kanan), Ruler Slash (tangan kiri), squash & kilat saat kena hit, dan 4 tahap pudar HP di shader `PaperCharacter`. Stapler dan penggaris masih balok placeholder. Kamera, jalan/lari (`Shift`), dan akselerasi disamakan dengan `PrototypeScene`; `Wall_South` tidak digambar (collider tetap ada) agar tidak menutupi kamera. Prefab ini salinan: Kimi di `PrototypeScene` belum memakai prefab tersebut.
+- **Root motion (23 Des 2026):** jalan/lari Kimi digerakkan perpindahan klip `UAL1_Standard_RM.fbx` (diimpor Humanoid); input tetap menentukan arah, dan `RootMotionSpeed.cs` menjaga rata-rata sesuai `GameTuningConfig`. Jika klip atau `timeScale` di `KimiLocomotion.controller` berubah, ukur ulang `_clipSpeedByBlend` di `KimiAnimatorView`. Dodge tetap jarak/durasi tuning. Musuh belum punya rig, jadi `StrideMotion.cs` menyatukan maju, lompat, dan gepeng dalam satu siklus; saat spawn mereka diturunkan ke lantai. Collider Skitter & Hound sengaja lebih tinggi dari badannya agar peluru setinggi dada tetap kena.
 - **Core Loop, Musuh & Desa:** `RunStateMachine`, `EraserTimer` (`8s/ruangan`, `+2s/kill` dengan cap), `StaplePistol`, `RulerSlash` (pantul tinta `RMB`), `InkBlobEnemy`, `ScrapSkitterEnemy`, `StapleHoundEnemy`, `VillageManager`, serta `AccessibilitySettings` (`DisableWhiteFlash`, `DisableScreenShake`).
 
 ### Feedback & Juice Overhaul (Audio, Shaders, VFX, Feel, Diegetic HUD)
@@ -67,7 +68,7 @@ Dokumen ini merangkum **status terkini codebase**, sistem yang sudah terimplemen
 | `dotnet build LostInFolds.Runtime.csproj --no-restore` | **Lulus (0 error, 0 warning)** | Diverifikasi setelah perbaikan terakhir `Projectile.cs` & `StaplePistol.cs`. |
 | `dotnet build LostInFolds.Tests.EditMode.csproj --no-restore` | **Lulus (0 error, 0 warning)** | Kompilasi seluruh test suite EditMode bersih. |
 | Unity Editor Kompilasi & Play Mode (`MovementCombatGym.unity`) | **Lulus (0 error)** | Diverifikasi via Unity MCP: `Ink=True Scrap=True Hound=True Bolt=True`, Play Mode `SummonMixedHorde()` (`ActiveEnemies=12`) & `StaplePistol.Fire()` (`Projectiles=1`) tanpa runtime error. |
-| NUnit EditMode Test Runner (`Test Framework`) | **Lulus (63/63)** | Dijalankan via Unity MCP pada 23 Des 2026, setelah Kimi & kamera baru dipasang di gym. |
+| NUnit EditMode Test Runner (`Test Framework`) | **Lulus (74/74)** | Dijalankan via Unity MCP pada 23 Des 2026, setelah gerak root motion. |
 | Play Mode `PrototypeScene.unity` | **Lulus (0 error dari game)** | Berjalan di rumput dan ganti halaman dua arah diperiksa lewat rekaman gambar. Setelah optimasi, Play Mode hanya dijalankan untuk pengukuran; ganti halaman belum diulang. |
 | Shader rumput untuk WebGL (GLES3) | **Lulus kompilasi** | Hanya kompilasi varian shader, belum dijalankan di browser. |
 | Build & Uji Browser Unity WebGL (Chrome/Edge) | **Belum dijalankan** | Wajib dijalankan sebelum gerbang milestone berikutnya. |
@@ -76,7 +77,7 @@ Dokumen ini merangkum **status terkini codebase**, sistem yang sudah terimplemen
 
 ## 3. Langkah Berikutnya
 
-- **Status Git (23 Des 2026):** perubahan Kimi & kamera di gym **belum di-commit** (`MovementCombatGym.unity`, `KimiVisual.prefab`, `KimiCombatView.cs`, `CombatPoseModel.cs` + tes, `PaperCharacter.shader`, `PaperFlipAndSquashVisual.cs`, `GymSceneBuilder.cs`, dan dokumen ini). Sertakan `.meta`-nya.
+- **Status Git (23 Des 2026):** perubahan root motion **belum di-commit** (`RootMotionSpeed.cs`, `StrideMotion.cs` + tes, `PlayerController.cs`, `KimiAnimatorView.cs`, `SteppedAnimationClock.cs`, `Scripts/Enemies/*`, 3 prefab musuh, `KimiLocomotion.controller`, `UAL1_Standard_RM.fbx.meta`, dan dokumen ini). Sertakan `.meta`-nya.
 - **Langkah berikutnya untuk tim/agent:**
   1. Lakukan build **Unity WebGL** dan uji di Chrome & Edge (performa rumput di `PrototypeScene`, input `P`/`RMB`/`LMB`/`Space`, opsi aksesibilitas `DisableWhiteFlash` & `DisableScreenShake`). Bila berat, turunkan `Density` di `GrassField` lebih dulu.
   2. Ulangi uji ganti halaman dua arah dan pause (`P`) di `PrototypeScene` setelah optimasi.
