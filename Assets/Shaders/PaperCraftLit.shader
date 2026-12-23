@@ -6,10 +6,13 @@ Shader "LostInFolds/PaperCraftLit"
         [MainColor] _BaseColor("Base Color", Color) = (0.957, 0.922, 0.867, 1)
         _ShadowTint("Shadow Tint", Color) = (0.788, 0.659, 0.510, 1)
         _InkColor("Ink Edge Color", Color) = (0.169, 0.169, 0.169, 1)
-        _GrainStrength("Paper Grain Strength", Range(0, 0.25)) = 0.06
+        _GrainStrength("Paper Grain Strength", Range(0, 0.25)) = 0.08
         _GrainScale("Paper Grain Scale", Float) = 48.0
+        _FiberAnisotropy("Cardboard Fiber Directionality", Range(0, 1)) = 0.45
         _WrapAmount("Directional Wrap", Range(0, 1)) = 0.45
-        _InkEdgeStrength("Subtle Ink Edge", Range(0, 1)) = 0.12
+        _CreaseStrength("Fold Crease Hatching", Range(0, 1)) = 0.28
+        _InkEdgeStrength("Subtle Ink Edge", Range(0, 1)) = 0.22
+        _InkBleed("Ink Bleed Softness", Range(0, 0.2)) = 0.05
     }
 
     SubShader
@@ -62,16 +65,33 @@ Shader "LostInFolds/PaperCraftLit"
                 half4 _InkColor;
                 half _GrainStrength;
                 float _GrainScale;
+                half _FiberAnisotropy;
                 half _WrapAmount;
+                half _CreaseStrength;
                 half _InkEdgeStrength;
+                half _InkBleed;
             CBUFFER_END
 
-            // Lightweight GLES3/WebGL2-safe hash for paper fiber grain.
+            // Lightweight GLES3/WebGL2-safe hash and smooth value noise for paper fiber grain.
             half PaperHash(float2 p)
             {
                 float3 p3 = frac(float3(p.xyx) * 0.1031);
                 p3 += dot(p3, p3.yzx + 33.33);
                 return frac((p3.x + p3.y) * p3.z);
+            }
+
+            half PaperNoise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                float2 u = f * f * (3.0 - 2.0 * f);
+
+                half a = PaperHash(i);
+                half b = PaperHash(i + float2(1.0, 0.0));
+                half c = PaperHash(i + float2(0.0, 1.0));
+                half d = PaperHash(i + float2(1.0, 1.0));
+
+                return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
             }
 
             Varyings vert(Attributes input)
@@ -92,9 +112,14 @@ Shader "LostInFolds/PaperCraftLit"
             {
                 half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
 
-                // Subtle procedural paper grain anchored to world XZ/XY so tiles feel tactile.
-                float2 grainCoord = floor((input.positionWS.xz + input.positionWS.y * 0.5) * _GrainScale);
-                half grain = (PaperHash(grainCoord) - 0.5) * 2.0 * _GrainStrength;
+                // Multi-layered tactile paper pulp + directional cardboard fiber weave.
+                float2 baseCoord = (input.positionWS.xz + input.positionWS.y * 0.5) * _GrainScale;
+                half pulp = PaperNoise(baseCoord * 0.35);
+                half fiberA = PaperNoise(float2(baseCoord.x * 1.4, baseCoord.y * 0.35));
+                half fiberB = PaperNoise(float2(baseCoord.x * 0.35, baseCoord.y * 1.4));
+                half weave = lerp(pulp, (fiberA * 0.6 + fiberB * 0.4), _FiberAnisotropy);
+                half specks = PaperHash(floor(baseCoord * 0.85));
+                half grain = ((weave - 0.5) * 1.8 + (specks - 0.5) * 0.45) * _GrainStrength;
                 half3 paperAlbedo = saturate(albedo.rgb + grain);
 
                 half3 normalWS = normalize(input.normalWS);
@@ -104,15 +129,21 @@ Shader "LostInFolds/PaperCraftLit"
                 half wrapDiffuse = saturate((nDotL + _WrapAmount) / (1.0 + _WrapAmount));
                 half shadowFactor = wrapDiffuse * mainLight.shadowAttenuation;
 
-                half3 ambient = SampleSH(normalWS) * 0.45;
-                half3 litColor = lerp(paperAlbedo * _ShadowTint.rgb, paperAlbedo * mainLight.color, shadowFactor);
+                // Subtle pencil cross-hatching in shadowed areas for sketchbook depth.
+                half hatchLine = sin((baseCoord.x + baseCoord.y) * 0.9 + pulp * 3.0);
+                half hatchMask = smoothstep(0.35, 0.85, hatchLine) * (1.0 - shadowFactor) * _CreaseStrength * 0.25;
+
+                half3 ambient = SampleSH(normalWS) * 0.42;
+                half3 shadowColor = lerp(paperAlbedo * _ShadowTint.rgb, _InkColor.rgb, hatchMask);
+                half3 litColor = lerp(shadowColor, paperAlbedo * mainLight.color, shadowFactor);
                 litColor += paperAlbedo * ambient;
 
-                // Subtle hand-drawn charcoal edge rim for crisp figure-ground readability.
+                // Hand-inked Charcoal (#2B2B2B) rim outline with organic paper-tooth wobble.
                 half3 viewDirWS = normalize(GetWorldSpaceViewDir(input.positionWS));
                 half fresnel = 1.0 - saturate(dot(normalWS, viewDirWS));
-                half edgeMask = smoothstep(0.68, 0.92, fresnel) * _InkEdgeStrength;
-                litColor = lerp(litColor, _InkColor.rgb, edgeMask);
+                half wobble = (pulp - 0.5) * _InkBleed;
+                half edgeMask = smoothstep(0.62 + wobble, 0.88 + wobble, fresnel) * _InkEdgeStrength;
+                litColor = lerp(litColor, _InkColor.rgb, saturate(edgeMask));
 
                 litColor = MixFog(litColor, input.fogCoord);
                 return half4(litColor, albedo.a);
