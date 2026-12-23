@@ -11,3 +11,4 @@ Lihat [template.md](template.md) untuk menambah ADR baru.
 | [0004](0004-eraser-chase-with-kill-stall.md) | Penghapus aktif saat pulang dengan bonus +2 detik per kill | accepted | 2026-12-23 |
 | [0005](0005-pause-key-p-and-rmb-reflect-slash.md) | Tombol jeda `P` dan Tebasan Penggaris pantul tinta pada `RMB` | accepted | 2026-12-23 |
 | [0006](0006-diegetic-hp-and-no-minimap-hud.md) | Darah diegetic 4 tahap tanpa bar HP dan HUD tanpa minimap | accepted | 2026-12-23 |
+| [0007](0007-eda-event-bus-over-dots-ecs.md) | Pure C# EDA Event Bus & Repository Pattern menggantikan DOTS/ECS | accepted | 2026-12-23 |
