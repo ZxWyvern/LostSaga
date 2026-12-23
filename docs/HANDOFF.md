@@ -10,7 +10,8 @@ Dokumen ini merangkum **status terkini codebase**, sistem yang sudah terimplemen
 
 ### Fondasi Arsitektur & Horizontal Slice
 - **Arsitektur Inti ([ADR-0007](adr/0007-eda-event-bus-over-dots-ecs.md)):** Pure C# EDA Event Bus (`Assets/Scripts/Core/Events/GameEventBus.cs`, `GameEvents.cs`) dan Repository Pattern (`IVillageSaveRepository`).
-- **Scene Vertical Slice:** `Assets/Scenes/MvpVerticalSlice.unity` (dibangun via `Assets/Editor/MvpSceneBuilder.cs`), melengkapi `PrototypeScene.unity`, `SampleScene.unity`, dan `kimmyTestScene.unity`.
+- **Scene Vertical Slice & Gym:** `Assets/Scenes/MvpVerticalSlice.unity` (dibangun via `Assets/Editor/MvpSceneBuilder.cs`) dan `Assets/Scenes/MovementCombatGym.unity` (dibangun via `Assets/Editor/GymSceneBuilder.cs`), melengkapi `PrototypeScene.unity`, `SampleScene.unity`, dan `kimmyTestScene.unity`.
+- **Movement & Combat Gym (`Assets/Scripts/Core/GymSandboxController.cs`):** Sandbox runtime aman-WebGL (`Input System` + uGUI) dengan Zone A Slope Lab (`15°`/`30°`/`44°`/`55°`), Zone B Stairs & Step-Up Lab (`0.18m`/`0.28m`/`0.45m`), Zone C Dodge & Cover Course, serta summon musuh (`[1]`–`[5]`), Clear (`[C]`), Reset (`[R]`), God Mode (`[G]`), Eraser Chase (`[T]`), dan toggle aksesibilitas.
 - **Core Loop, Musuh & Desa:** `RunStateMachine`, `EraserTimer` (`8s/ruangan`, `+2s/kill` dengan cap), `StaplePistol`, `RulerSlash` (pantul tinta `RMB`), `InkBlobEnemy`, `ScrapSkitterEnemy`, `StapleHoundEnemy`, `VillageManager`, serta `AccessibilitySettings` (`DisableWhiteFlash`, `DisableScreenShake`).
 
 ### Feedback & Juice Overhaul (Audio, Shaders, VFX, Feel, Diegetic HUD)
@@ -41,16 +42,15 @@ Dokumen ini merangkum **status terkini codebase**, sistem yang sudah terimplemen
 |---|---|---|
 | `dotnet build LostInFolds.Runtime.csproj --no-restore` | **Lulus (0 error, 0 warning)** | Diverifikasi setelah perbaikan terakhir `Projectile.cs` & `StaplePistol.cs`. |
 | `dotnet build LostInFolds.Tests.EditMode.csproj --no-restore` | **Lulus (0 error, 0 warning)** | Kompilasi seluruh test suite EditMode bersih. |
-| Unity Editor Play Mode & NUnit Test Runner | **Belum dijalankan** | Unity Editor MCP tidak terhubung pada sesi terakhir; perlu dijalankan di Unity Editor. |
+| Unity Editor Kompilasi & Play Mode (`MovementCombatGym.unity`) | **Lulus (0 error)** | Diverifikasi via Unity MCP: `Ink=True Scrap=True Hound=True Bolt=True`, Play Mode `SummonMixedHorde()` (`ActiveEnemies=12`) & `StaplePistol.Fire()` (`Projectiles=1`) tanpa runtime error. |
+| NUnit EditMode Test Runner (`Test Framework`) | **Belum dijalankan** | Perlu dijalankan langsung dari jendela Test Runner di Unity Editor. |
 | Build & Uji Browser Unity WebGL (Chrome/Edge) | **Belum dijalankan** | Wajib dijalankan sebelum gerbang milestone berikutnya. |
 
 ---
 
-## 3. Catatan Working Tree & Langkah Berikutnya
+## 3. Langkah Berikutnya
 
-- **Perubahan lokal di luar scope kode (jangan ditimpa sembarangan):**
-  - `Assets/Scenes/MvpVerticalSlice.unity` (modifikasi lokal scene)
-  - `Assets/Art/Animation/` & `Assets/Art/Animation.meta` (aset animasi baru belum di-commit)
+- **Status Git:** Seluruh perubahan kode, scene (`MvpVerticalSlice.unity`, `MovementCombatGym.unity`), aset animasi (`Assets/Art/Animation/`), dan dokumentasi sudah ter-commit & ter-push ke `origin/main`.
 - **Langkah berikutnya untuk tim/agent:**
   1. Jalankan EditMode tests (`Assets/Tests/EditMode/`) dan Play Mode di Unity Editor untuk memverifikasi visual `StapleBolt`, VFX, audio prosedural, dan alur `MvpVerticalSlice.unity`.
   2. Lakukan build **Unity WebGL** dan uji di Chrome & Edge (cek performa, input `P`/`RMB`/`LMB`/`Space`, dan opsi aksesibilitas `DisableWhiteFlash` & `DisableScreenShake`).
