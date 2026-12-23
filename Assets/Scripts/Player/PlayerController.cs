@@ -9,6 +9,7 @@ namespace LostInFolds.Player
 {
     /// <summary>
     /// 2.5D XZ-plane movement controller for Kimi.
+    /// Input picks the direction and gait; with a root motion source the animation supplies the actual speed.
     /// Constant MoveSpeed (no sprint/stamina), Space dodge dash with i-frames and cooldown upgrade,
     /// melee slow multiplier during RulerSlash, and smooth free-aim facing toward the mouse ground plane.
     /// </summary>
@@ -31,7 +32,13 @@ namespace LostInFolds.Player
         [Tooltip("On: speed ramps up and down briefly. Off: speed changes instantly.")]
         [SerializeField] private bool _smoothAcceleration;
 
+        /// <summary>Share of the attempted distance below which a move counts as stopped by a wall.</summary>
+        private const float BlockedShare = 0.2f;
+
         private CharacterController _characterController;
+        private RootMotionSpeed _rootMotion;
+        private Vector3 _travelDirection = Vector3.forward;
+        private bool _isBlocked;
         private InputBuffer _dodgeBuffer;
         private Vector3 _dodgeDirection = Vector3.forward;
         private Vector3 _aimDirection = Vector3.forward;
@@ -50,6 +57,11 @@ namespace LostInFolds.Player
         public bool IsRunning { get; private set; }
         /// <summary>Real velocity of the last move. Unlike CharacterController.velocity it clears on reset and disable.</summary>
         public Vector3 Velocity { get; private set; }
+        /// <summary>
+        /// Velocity the animation should show. Usually what the input asks for, so the animation can lead the movement;
+        /// the real velocity while dodging or stopped by a wall, so Kimi does not run on the spot.
+        /// </summary>
+        public Vector3 AnimationVelocity { get; private set; }
         /// <summary>Ground distance from Kimi to the cursor.</summary>
         public float AimDistance => _aimDistance;
         public bool CanDodge => _dodgeTimeRemaining <= 0f && _dodgeCooldownRemaining <= 0f;
@@ -104,20 +116,55 @@ namespace LostInFolds.Player
                 StartDodge();
             }
 
-            Vector3 horizontalVelocity = ComputeHorizontalVelocity(dt);
+            Vector3 inputVelocity = ComputeHorizontalVelocity(dt);
+            Vector3 horizontalVelocity = ApplyRootMotion(inputVelocity);
             ApplyGravity(dt);
 
             Vector3 motion = horizontalVelocity;
             motion.y = _verticalVelocity;
             _characterController.Move(motion * dt);
             Velocity = _characterController.velocity;
+            UpdateAnimationVelocity(inputVelocity, horizontalVelocity);
 
             UpdateFacing(dt);
         }
 
         private void OnDisable()
         {
-            Velocity = Vector3.zero;
+            Velocity = AnimationVelocity = Vector3.zero;
+        }
+
+        /// <summary>Lets an animation drive the walking speed. Pass null to move at the tuned speed directly.</summary>
+        public void SetRootMotion(RootMotionSpeed source)
+        {
+            _rootMotion = source;
+        }
+
+        private Vector3 ApplyRootMotion(Vector3 inputVelocity)
+        {
+            if (inputVelocity.sqrMagnitude > 0.0001f)
+            {
+                _travelDirection = inputVelocity.normalized;
+            }
+
+            // At a wall the legs stand still and have no root motion, so the input itself tests whether the way is free.
+            return _rootMotion == null || IsDodging || _isBlocked ? inputVelocity : _travelDirection * _rootMotion.Value;
+        }
+
+        private void UpdateAnimationVelocity(Vector3 inputVelocity, Vector3 attemptedVelocity)
+        {
+            Vector3 actual = new Vector3(Velocity.x, 0f, Velocity.z);
+            // Too slow to judge: keep the last answer, but standing still always clears it.
+            if (inputVelocity.sqrMagnitude < 0.01f)
+            {
+                _isBlocked = false;
+            }
+            else if (attemptedVelocity.sqrMagnitude > 0.25f)
+            {
+                _isBlocked = actual.sqrMagnitude < attemptedVelocity.sqrMagnitude * BlockedShare * BlockedShare;
+            }
+
+            AnimationVelocity = IsDodging || _isBlocked ? actual : inputVelocity;
         }
 
         public void ResetState(Vector3 spawnPosition)
@@ -127,7 +174,9 @@ namespace LostInFolds.Player
             _dodgeCooldownRemaining = 0f;
             _verticalVelocity = 0f;
             _planarVelocity = Vector3.zero;
-            Velocity = Vector3.zero;
+            Velocity = AnimationVelocity = Vector3.zero;
+            _isBlocked = false;
+            _rootMotion?.Reset();
             _dodgeBuffer?.Clear();
 
             bool wasEnabled = _characterController.enabled;

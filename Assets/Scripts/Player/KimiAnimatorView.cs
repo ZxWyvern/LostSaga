@@ -4,7 +4,7 @@ using UnityEngine;
 namespace LostInFolds.Player
 {
     /// <summary>
-    /// Drives Kimi's Humanoid Animator (idle / walk / run) from the real CharacterController velocity.
+    /// Drives Kimi's Humanoid Animator (idle / walk / run) and hands its root motion to the PlayerController.
     /// Looking at the cursor runs down the body: the head leads, the torso follows, the legs come last.
     /// Moving legs follow the movement direction; standing legs step around once the waist is twisted too far.
     /// Every part of the pose, including turning and stepping, is held at a limited rate for the paper look;
@@ -26,8 +26,11 @@ namespace LostInFolds.Player
         [SerializeField, Range(4f, 60f)] private float _movingPosesPerSecond = 16f;
         [SerializeField, Range(4f, 60f)] private float _idlePosesPerSecond = 12f;
 
+        [Header("Root Motion")]
+        [Tooltip("Root speed of the Locomotion blend tree at Speed 0, 1/8, 2/8 ... 1. Measure again after changing its clips.")]
+        [SerializeField] private float[] _clipSpeedByBlend = { 0f, 0.17f, 0.45f, 0.97f, 2.15f, 2.55f, 3.36f, 4.23f, 4.97f };
+
         [Header("Smoothing")]
-        [SerializeField, Min(0f)] private float _blendSeconds = 0.12f;
         [Tooltip("Torso turn. Higher is slower and softer.")]
         [SerializeField, Min(0.01f)] private float _turnSmoothSeconds = 0.17f;
         [SerializeField, Range(0f, 90f)] private float _maxWaistTwist = 60f;
@@ -76,6 +79,11 @@ namespace LostInFolds.Player
 
         private readonly SteppedAnimationClock _clock = new SteppedAnimationClock();
         private readonly LocomotionFacing _facing = new LocomotionFacing();
+        private RootMotionSpeed _rootMotion;
+        private float _stepSecondsPlayed;
+        private float _tunedSpeed;
+        private float _rollExitRemaining;
+        private bool _wasMoving;
         private readonly ProceduralLeg[] _legs = new ProceduralLeg[2];
         private TurnInPlaceStepper _stepper;
         private Animator _animator;
@@ -124,6 +132,9 @@ namespace LostInFolds.Player
                 HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot);
             _legs[TurnInPlaceStepper.Right] = CreateLeg(
                 HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot);
+            // OnAnimatorMove receives the root motion; it is never applied to this transform directly.
+            _animator.applyRootMotion = true;
+            _rootMotion = new RootMotionSpeed(_clipSpeedByBlend);
             _stepper = new TurnInPlaceStepper(_stepStartAngle, _maxStepAngle, _stepSeconds, _settleSeconds);
         }
 
@@ -134,7 +145,9 @@ namespace LostInFolds.Player
             _headTurn = _headTurnVelocity = _headTilt = _headTiltVelocity = 0f;
             _stepWeight = 0f;
             _lastVelocity = _lean = _leanVelocity = Vector3.zero;
-            _isRolling = _isShowingRoll = _wasDodging = false;
+            _isRolling = _isShowingRoll = _wasDodging = _wasMoving = false;
+            _rollExitRemaining = _stepSecondsPlayed = _tunedSpeed = 0f;
+            _rootMotion?.Reset();
             _stepper?.Reset(_legYaw);
             _facing.Reset();
             HoldCurrentPose();
@@ -143,6 +156,27 @@ namespace LostInFolds.Player
             _animator.Play(LocomotionStateId, 0, 0f);
             _animator.speed = 1f;
             _animator.Update(0f);
+        }
+
+        private void OnDisable()
+        {
+            if (_playerController != null)
+            {
+                _playerController.SetRootMotion(null);
+            }
+        }
+
+        private void OnAnimatorMove()
+        {
+            if (_rootMotion == null || _stepSecondsPlayed <= 0f)
+            {
+                return;
+            }
+
+            Vector3 travel = _animator.deltaPosition;
+            travel.y = 0f;
+            _rootMotion.AddStep(travel.magnitude, _stepSecondsPlayed, _animator.GetFloat(SpeedId), _tunedSpeed);
+            _stepSecondsPlayed = 0f;
         }
 
         private void Update()
@@ -155,7 +189,7 @@ namespace LostInFolds.Player
 
             // The page turn switches the player off while Kimi folds and pops up; Kimi stands idle all that time.
             bool isPosedByPageTurn = !_playerController.enabled;
-            Vector3 velocity = _playerController.Velocity;
+            Vector3 velocity = _playerController.AnimationVelocity;
             velocity.y = 0f;
             float speed = velocity.magnitude;
             bool isMoving = speed > _movingThreshold;
@@ -164,14 +198,26 @@ namespace LostInFolds.Player
             UpdateFacing(velocity, isMoving, isPosedByPageTurn, dt);
             UpdateLean(velocity, dt);
 
-            float step = _clock.Tick(dt, isMoving || _isRolling ? _movingPosesPerSecond : _idlePosesPerSecond);
+            _rollExitRemaining = _isRolling || _isShowingRoll
+                ? RollExitBlendSeconds
+                : Mathf.Max(0f, _rollExitRemaining - dt);
+            // The roll has its own fixed distance; the walk clip takes over again once it is fully blended in.
+            _playerController.SetRootMotion(_rollExitRemaining > 0f || isPosedByPageTurn ? null : _rootMotion);
+
+            // Starting and stopping shows a new pose at once, so the controls stay direct.
+            bool changedGait = isMoving != _wasMoving;
+            _wasMoving = isMoving;
+            float step = _clock.Tick(dt, isMoving || _isRolling ? _movingPosesPerSecond : _idlePosesPerSecond, changedGait);
             // The Animator evaluates after Update: play all held time at once, then freeze until the next step.
             _animator.speed = step / dt;
             if (step > 0f)
             {
                 HoldCurrentPose();
                 ShowRollPose();
-                _animator.SetFloat(SpeedId, isMoving ? ToBlend(speed) : 0f, isPosedByPageTurn ? 0f : _blendSeconds, step);
+                // The controller already ramps the speed; smoothing it again would only delay the root motion.
+                _animator.SetFloat(SpeedId, isMoving ? ToBlend(speed) : 0f);
+                _tunedSpeed = isMoving ? speed : 0f;
+                _stepSecondsPlayed = step;
                 _animator.SetFloat(PlayDirectionId, isMoving && _facing.IsBackward ? -1f : 1f);
             }
         }

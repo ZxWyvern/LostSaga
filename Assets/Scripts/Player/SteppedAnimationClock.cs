@@ -11,7 +11,8 @@ namespace LostInFolds.Player
         private float _accumulated;
 
         /// <summary>Returns the seconds to advance this frame, or 0 while the current pose is held.</summary>
-        public float Tick(float deltaTime, float framesPerSecond)
+        /// <param name="stepNow">Shows a new pose right away instead of waiting for the next beat.</param>
+        public float Tick(float deltaTime, float framesPerSecond, bool stepNow = false)
         {
             if (deltaTime <= 0f)
             {
@@ -19,7 +20,7 @@ namespace LostInFolds.Player
             }
 
             _accumulated += deltaTime;
-            if (_accumulated + 0.0001f < 1f / Math.Max(1f, framesPerSecond))
+            if (!stepNow && _accumulated + 0.0001f < 1f / Math.Max(1f, framesPerSecond))
             {
                 return 0f;
             }
