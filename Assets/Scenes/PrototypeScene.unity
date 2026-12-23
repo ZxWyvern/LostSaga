@@ -508,96 +508,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &135500915
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 135500916}
-  - component: {fileID: 135500918}
-  - component: {fileID: 135500917}
-  m_Layer: 0
-  m_Name: Sheet
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &135500916
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 135500915}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 12.6}
-  m_LocalScale: {x: 29.15, y: 0.06, z: 25.2}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 869453486}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!23 &135500917
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 135500915}
-  m_Enabled: 1
-  m_CastShadows: 1
-  m_ReceiveShadows: 1
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: 7218bf6ecacdf0c409a71942504a0409, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 1
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &135500918
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 135500915}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &151490159
 GameObject:
   m_ObjectHideFlags: 0
@@ -1638,12 +1548,27 @@ MonoBehaviour:
   _characterController: {fileID: 1324555018}
   _playerController: {fileID: 1324555016}
   _tuningConfig: {fileID: 11400000, guid: 4b74daf9825cae0439baf6654e2b2012, type: 2}
-  _movingPosesPerSecond: 24
+  _movingPosesPerSecond: 16
   _idlePosesPerSecond: 12
   _blendSeconds: 0.08
   _turnSmoothSeconds: 0.17
   _maxWaistTwist: 60
   _movingThreshold: 0.2
+  _headSmoothSeconds: 0.08
+  _maxHeadTurn: 65
+  _maxLookDown: 25
+  _maxHeadTilt: 7
+  _stepStartAngle: 40
+  _maxStepAngle: 80
+  _stepSeconds: 0.2
+  _settleSeconds: 0.35
+  _stepHeight: 0.14
+  _toeDrop: 18
+  _runLean: 8
+  _accelerationLean: 9
+  _leanSmoothSeconds: 0.08
+  _rollRecoverSeconds: 0.2
+  _rollClipRange: {x: 0.05, y: 0.8}
 --- !u!95 &796061652
 Animator:
   serializedVersion: 7
@@ -1835,6 +1760,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 869453486}
+  - component: {fileID: 869453489}
+  - component: {fileID: 869453488}
+  - component: {fileID: 869453487}
   m_Layer: 0
   m_Name: TurningSheet
   m_TagString: Untagged
@@ -1854,10 +1782,82 @@ Transform:
   m_LocalPosition: {x: 8.95, y: 10.5075, z: -0.85}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 135500916}
+  m_Children: []
   m_Father: {fileID: 1858034498}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &869453487
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 869453485}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a776a198e4d7c2f1bc86751806649c1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LostInFolds.Runtime::LostInFolds.Dungeon.BendingPageSheet
+  _size: {x: 29.15, y: 25.2}
+  _rightAngle: -4
+  _leftAngle: -180
+  _curl: 0.145
+--- !u!23 &869453488
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 869453485}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 7218bf6ecacdf0c409a71942504a0409, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &869453489
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 869453485}
+  m_Mesh: {fileID: 0}
 --- !u!1 &899447228
 GameObject:
   m_ObjectHideFlags: 0
@@ -2068,6 +2068,7 @@ MonoBehaviour:
   _gravity: -20
   _movementYawDegrees: 270
   _enableWalkRun: 1
+  _smoothAcceleration: 1
 --- !u!114 &1324555017
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2396,19 +2397,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: LostInFolds.Runtime::LostInFolds.Dungeon.BookPageTurnController
   tuningConfig: {fileID: 11400000, guid: 4b74daf9825cae0439baf6654e2b2012, type: 2}
   player: {fileID: 1324555016}
+  playerVisual: {fileID: 796061650}
   followCamera: {fileID: 379455869}
   viewCamera: {fileID: 379455866}
   pages:
   - {fileID: 563956805}
   - {fileID: 899447229}
-  sheetPivot: {fileID: 869453486}
-  sheetRightAngle: -4
-  sheetLeftAngle: -180
+  sheet: {fileID: 869453487}
   leftEdge: {fileID: 778816756}
   rightEdge: {fileID: 1873134852}
   leftEntry: {fileID: 833702270}
   rightEntry: {fileID: 633365471}
   turnFocus: {fileID: 2056745744}
+  playerFoldWindow: {x: 0, y: 0.6}
+  pageFoldWindow: {x: 0.2, y: 1}
+  pagePopWindow: {x: 0, y: 0.65}
+  playerPopWindow: {x: 0.35, y: 1}
 --- !u!4 &1858034498
 Transform:
   m_ObjectHideFlags: 0

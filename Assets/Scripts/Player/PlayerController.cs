@@ -28,19 +28,26 @@ namespace LostInFolds.Player
         [SerializeField] private float _movementYawDegrees;
         [Tooltip("On: walk by default, hold Left Shift to run at Move Speed. Off: always Move Speed.")]
         [SerializeField] private bool _enableWalkRun;
+        [Tooltip("On: speed ramps up and down briefly. Off: speed changes instantly.")]
+        [SerializeField] private bool _smoothAcceleration;
 
         private CharacterController _characterController;
         private InputBuffer _dodgeBuffer;
         private Vector3 _dodgeDirection = Vector3.forward;
         private Vector3 _aimDirection = Vector3.forward;
+        private float _aimDistance = 10f;
         private float _dodgeTimeRemaining;
         private float _iFrameTimeRemaining;
         private float _dodgeCooldownRemaining;
         private float _verticalVelocity;
+        private Vector3 _planarVelocity;
 
         public bool IsDodging => _dodgeTimeRemaining > 0f;
         public bool IsInvulnerable => _iFrameTimeRemaining > 0f;
         public Vector3 AimDirection => _aimDirection;
+        public Vector3 DodgeDirection => _dodgeDirection;
+        /// <summary>Ground distance from Kimi to the cursor.</summary>
+        public float AimDistance => _aimDistance;
         public bool CanDodge => _dodgeTimeRemaining <= 0f && _dodgeCooldownRemaining <= 0f;
 
         private void Awake()
@@ -93,7 +100,7 @@ namespace LostInFolds.Player
                 StartDodge();
             }
 
-            Vector3 horizontalVelocity = ComputeHorizontalVelocity();
+            Vector3 horizontalVelocity = ComputeHorizontalVelocity(dt);
             ApplyGravity(dt);
 
             Vector3 motion = horizontalVelocity;
@@ -109,6 +116,7 @@ namespace LostInFolds.Player
             _iFrameTimeRemaining = 0f;
             _dodgeCooldownRemaining = 0f;
             _verticalVelocity = 0f;
+            _planarVelocity = Vector3.zero;
             _dodgeBuffer?.Clear();
 
             bool wasEnabled = _characterController.enabled;
@@ -168,16 +176,32 @@ namespace LostInFolds.Player
             }
         }
 
-        private Vector3 ComputeHorizontalVelocity()
+        private Vector3 ComputeHorizontalVelocity(float dt)
         {
+            Vector3 walkVelocity = ComputeWalkVelocity();
             if (_dodgeTimeRemaining > 0f)
             {
                 float duration = _tuningConfig != null && _tuningConfig.DodgeDuration > 0f ? _tuningConfig.DodgeDuration : 0.25f;
                 float distance = _tuningConfig != null ? _tuningConfig.DodgeDistance : 3f;
                 float dodgeSpeed = distance / duration;
+                // Leave the dodge at normal speed, so holding a direction flows straight into walking or running.
+                _planarVelocity = _dodgeDirection * walkVelocity.magnitude;
                 return _dodgeDirection * dodgeSpeed;
             }
 
+            if (!_smoothAcceleration || _tuningConfig == null)
+            {
+                return walkVelocity;
+            }
+
+            bool speedingUp = walkVelocity.sqrMagnitude >= _planarVelocity.sqrMagnitude;
+            float seconds = speedingUp ? _tuningConfig.AccelerationSeconds : _tuningConfig.DecelerationSeconds;
+            _planarVelocity = Vector3.MoveTowards(_planarVelocity, walkVelocity, _tuningConfig.MoveSpeed / seconds * dt);
+            return _planarVelocity;
+        }
+
+        private Vector3 ComputeWalkVelocity()
+        {
             Vector2 move = _inputReader != null ? _inputReader.MoveInput : Vector2.zero;
             Vector3 moveDirection = ToWorldDirection(move);
             if (moveDirection.sqrMagnitude > 1f)
@@ -246,6 +270,7 @@ namespace LostInFolds.Player
                 if (flatDelta.sqrMagnitude > 0.001f)
                 {
                     _aimDirection = flatDelta.normalized;
+                    _aimDistance = flatDelta.magnitude;
                 }
             }
         }

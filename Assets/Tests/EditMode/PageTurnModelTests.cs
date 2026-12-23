@@ -8,7 +8,7 @@ namespace LostInFolds.Tests.EditMode
     {
         private static PageTurnModel CreateModel(int pageCount = 2, int startPage = 0)
         {
-            return new PageTurnModel(pageCount, foldSeconds: 0.5f, turnSeconds: 1f, startPage: startPage);
+            return new PageTurnModel(pageCount, foldSeconds: 0.5f, turnSeconds: 1f, unfoldSeconds: 0.5f, startPage: startPage);
         }
 
         private static void FinishTurn(PageTurnModel model)

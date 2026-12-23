@@ -19,9 +19,10 @@ namespace LostInFolds.Dungeon
         private readonly int _pageCount;
         private readonly float _foldSeconds;
         private readonly float _turnSeconds;
+        private readonly float _unfoldSeconds;
         private float _elapsed;
 
-        public PageTurnModel(int pageCount, float foldSeconds, float turnSeconds, int startPage = 0)
+        public PageTurnModel(int pageCount, float foldSeconds, float turnSeconds, float unfoldSeconds, int startPage = 0)
         {
             if (pageCount < 1)
             {
@@ -36,6 +37,7 @@ namespace LostInFolds.Dungeon
             _pageCount = pageCount;
             _foldSeconds = Math.Max(0.01f, foldSeconds);
             _turnSeconds = Math.Max(0.01f, turnSeconds);
+            _unfoldSeconds = Math.Max(0.01f, unfoldSeconds);
             CurrentPage = startPage;
             TargetPage = startPage;
         }
@@ -52,7 +54,12 @@ namespace LostInFolds.Dungeon
         /// <summary>Progress of the active phase, 0..1.</summary>
         public float PhaseProgress => IsTurning ? Math.Min(1f, _elapsed / CurrentDuration) : 0f;
 
-        private float CurrentDuration => Phase == PageTurnPhase.TurningSheet ? _turnSeconds : _foldSeconds;
+        private float CurrentDuration => Phase switch
+        {
+            PageTurnPhase.TurningSheet => _turnSeconds,
+            PageTurnPhase.UnfoldingNewPage => _unfoldSeconds,
+            _ => _foldSeconds
+        };
 
         public bool TryBegin(int direction)
         {

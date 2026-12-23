@@ -13,6 +13,10 @@ namespace LostInFolds.Data
         [SerializeField, Min(0.1f)] private float moveSpeed = 5f;
         [Tooltip("Only used by players with walk/run enabled; running uses Move Speed.")]
         [SerializeField, Min(0.1f)] private float walkSpeed = 2.4f;
+        [Tooltip("Seconds from standing to Move Speed. Only used by players with smooth acceleration enabled.")]
+        [SerializeField, Min(0.01f)] private float accelerationSeconds = 0.14f;
+        [Tooltip("Seconds from Move Speed to standing. Only used by players with smooth acceleration enabled.")]
+        [SerializeField, Min(0.01f)] private float decelerationSeconds = 0.12f;
         [SerializeField, Range(0.1f, 1f)] private float meleeSpeedMultiplier = 0.7f;
         [SerializeField, Min(0.05f)] private float dodgeDuration = 0.25f;
         [SerializeField, Min(0f)] private float dodgeIFrames = 0.2f;
@@ -54,12 +58,17 @@ namespace LostInFolds.Data
         [SerializeField, Min(1f)] private float cameraChaseZoomOutMultiplier = 1.10f;
 
         [Header("Book Page Turn")]
-        [SerializeField, Min(0.05f)] private float pageFoldSeconds = 0.35f;
-        [SerializeField, Min(0.1f)] private float pageTurnSeconds = 0.9f;
+        [SerializeField, Min(0.05f)] private float pageFoldSeconds = 0.45f;
+        [SerializeField, Min(0.1f)] private float pageTurnSeconds = 1.1f;
+        [SerializeField, Min(0.05f)] private float pageUnfoldSeconds = 0.8f;
+        [Tooltip("How far pop-ups spring past full height. 0 = no bounce.")]
+        [SerializeField, Range(0f, 4f)] private float pagePopOvershoot = 1.7f;
         [SerializeField, Range(10f, 90f)] private float pageTurnFieldOfView = 45f;
 
         public float MoveSpeed => moveSpeed;
         public float WalkSpeed => walkSpeed;
+        public float AccelerationSeconds => accelerationSeconds;
+        public float DecelerationSeconds => decelerationSeconds;
         public float MeleeSpeedMultiplier => meleeSpeedMultiplier;
         public float DodgeDuration => dodgeDuration;
         public float DodgeIFrames => dodgeIFrames;
@@ -97,6 +106,8 @@ namespace LostInFolds.Data
 
         public float PageFoldSeconds => pageFoldSeconds;
         public float PageTurnSeconds => pageTurnSeconds;
+        public float PageUnfoldSeconds => pageUnfoldSeconds;
+        public float PagePopOvershoot => pagePopOvershoot;
         public float PageTurnFieldOfView => pageTurnFieldOfView;
     }
 }
