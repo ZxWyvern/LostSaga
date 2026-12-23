@@ -19,7 +19,6 @@ namespace LostInFolds.Player
         private static readonly int LocomotionStateId = Animator.StringToHash("Locomotion");
         private static readonly int RollStateId = Animator.StringToHash("Roll");
 
-        [SerializeField] private CharacterController _characterController;
         [SerializeField] private PlayerController _playerController;
         [SerializeField] private GameTuningConfig _tuningConfig;
 
@@ -109,7 +108,7 @@ namespace LostInFolds.Player
             _animator = GetComponent<Animator>();
             Transform head = _animator.GetBoneTransform(HumanBodyBones.Head);
             Transform chest = _animator.GetBoneTransform(HumanBodyBones.Chest);
-            if (_characterController == null || _playerController == null || _tuningConfig == null || chest == null || head == null)
+            if (_playerController == null || _tuningConfig == null || chest == null || head == null)
             {
                 Debug.LogError("KimiAnimatorView is missing references.", this);
                 enabled = false;
@@ -130,7 +129,7 @@ namespace LostInFolds.Player
 
         private void OnEnable()
         {
-            _legYaw = transform.eulerAngles.y;
+            _legYaw = AimYaw;
             _legYawVelocity = _waistTwist = _waistTwistVelocity = 0f;
             _headTurn = _headTurnVelocity = _headTilt = _headTiltVelocity = 0f;
             _stepWeight = 0f;
@@ -139,6 +138,11 @@ namespace LostInFolds.Player
             _stepper?.Reset(_legYaw);
             _facing.Reset();
             HoldCurrentPose();
+            // Re-enabling restarts the Animator; pose it now so Kimi never pops up mid-stride or in a bind pose.
+            _animator.SetFloat(SpeedId, 0f);
+            _animator.Play(LocomotionStateId, 0, 0f);
+            _animator.speed = 1f;
+            _animator.Update(0f);
         }
 
         private void Update()
@@ -149,13 +153,15 @@ namespace LostInFolds.Player
                 return;
             }
 
-            Vector3 velocity = _characterController.velocity;
+            // The page turn switches the player off while Kimi folds and pops up; Kimi stands idle all that time.
+            bool isPosedByPageTurn = !_playerController.enabled;
+            Vector3 velocity = _playerController.Velocity;
             velocity.y = 0f;
             float speed = velocity.magnitude;
             bool isMoving = speed > _movingThreshold;
 
-            UpdateRoll(dt);
-            UpdateFacing(velocity, isMoving, dt);
+            UpdateRoll(dt, isPosedByPageTurn);
+            UpdateFacing(velocity, isMoving, isPosedByPageTurn, dt);
             UpdateLean(velocity, dt);
 
             float step = _clock.Tick(dt, isMoving || _isRolling ? _movingPosesPerSecond : _idlePosesPerSecond);
@@ -165,7 +171,7 @@ namespace LostInFolds.Player
             {
                 HoldCurrentPose();
                 ShowRollPose();
-                _animator.SetFloat(SpeedId, isMoving ? ToBlend(speed) : 0f, _blendSeconds, step);
+                _animator.SetFloat(SpeedId, isMoving ? ToBlend(speed) : 0f, isPosedByPageTurn ? 0f : _blendSeconds, step);
                 _animator.SetFloat(PlayDirectionId, isMoving && _facing.IsBackward ? -1f : 1f);
             }
         }
@@ -232,30 +238,43 @@ namespace LostInFolds.Player
             _head.Commit();
         }
 
-        private void UpdateFacing(Vector3 velocity, bool isMoving, float dt)
+        private float AimYaw
         {
-            Vector3 aim = _playerController.AimDirection;
-            float aimYaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
+            get
+            {
+                Vector3 aim = _playerController.AimDirection;
+                return Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
+            }
+        }
+
+        private void UpdateFacing(Vector3 velocity, bool isMoving, bool isPosedByPageTurn, float dt)
+        {
             float previousLegYaw = _legYaw;
-            UpdateLegs(velocity, isMoving, aimYaw, dt);
+            if (isPosedByPageTurn)
+            {
+                // Stand straight the way Kimi already faces instead of spinning toward the cursor while folding.
+                _stepper.Reset(_legYaw);
+            }
+
+            float lookYaw = UpdateLegs(velocity, isMoving, isPosedByPageTurn ? _legYaw : AimYaw, dt);
 
             // Each part is stored relative to the one below it. Subtracting the lower part's motion first keeps
             // the upper part steady in the world, so the gaze does not swing when the hips catch up.
             float legDelta = Mathf.DeltaAngle(previousLegYaw, _legYaw);
             float previousTorsoYaw = previousLegYaw + _waistTwist;
             _waistTwist = Mathf.Clamp(_waistTwist - legDelta, -_maxWaistTwist, _maxWaistTwist);
-            float waistTarget = _isRolling ? 0f : Mathf.Clamp(Mathf.DeltaAngle(_legYaw, aimYaw), -_maxWaistTwist, _maxWaistTwist);
+            float waistTarget = _isRolling ? 0f : Mathf.Clamp(Mathf.DeltaAngle(_legYaw, lookYaw), -_maxWaistTwist, _maxWaistTwist);
             _waistTwist = Mathf.SmoothDamp(
                 _waistTwist, waistTarget, ref _waistTwistVelocity, _turnSmoothSeconds, Mathf.Infinity, dt);
 
             float torsoYaw = _legYaw + _waistTwist;
             _headTurn = Mathf.Clamp(
                 _headTurn - Mathf.DeltaAngle(previousTorsoYaw, torsoYaw), -_maxHeadTurn, _maxHeadTurn);
-            float headTarget = _isRolling ? 0f : Mathf.Clamp(Mathf.DeltaAngle(torsoYaw, aimYaw), -_maxHeadTurn, _maxHeadTurn);
+            float headTarget = _isRolling ? 0f : Mathf.Clamp(Mathf.DeltaAngle(torsoYaw, lookYaw), -_maxHeadTurn, _maxHeadTurn);
             _headTurn = Mathf.SmoothDamp(
                 _headTurn, headTarget, ref _headTurnVelocity, _headSmoothSeconds, Mathf.Infinity, dt);
 
-            float lookDownTarget = _isRolling ? 0f : Mathf.Min(
+            float lookDownTarget = _isRolling || _facing.IsLookingAhead ? 0f : Mathf.Min(
                 _maxLookDown, Mathf.Atan2(EyeHeight, _playerController.AimDistance) * Mathf.Rad2Deg);
             _lookDown = Mathf.SmoothDamp(
                 _lookDown, lookDownTarget, ref _lookDownVelocity, _turnSmoothSeconds, Mathf.Infinity, dt);
@@ -265,9 +284,9 @@ namespace LostInFolds.Player
                 _headTilt, tiltTarget, ref _headTiltVelocity, _headSmoothSeconds, Mathf.Infinity, dt);
         }
 
-        private void UpdateRoll(float dt)
+        private void UpdateRoll(float dt, bool isPosedByPageTurn)
         {
-            bool isDodging = _playerController.IsDodging;
+            bool isDodging = _playerController.IsDodging && !isPosedByPageTurn;
             if (isDodging && !_wasDodging)
             {
                 _isRolling = true;
@@ -278,7 +297,7 @@ namespace LostInFolds.Player
             if (_isRolling)
             {
                 _rollElapsed += dt;
-                _isRolling = _rollElapsed < RollSeconds;
+                _isRolling = _rollElapsed < RollSeconds && !isPosedByPageTurn;
             }
         }
 
@@ -318,7 +337,8 @@ namespace LostInFolds.Player
             _lean = Vector3.SmoothDamp(_lean, target, ref _leanVelocity, _leanSmoothSeconds, Mathf.Infinity, dt);
         }
 
-        private void UpdateLegs(Vector3 velocity, bool isMoving, float aimYaw, float dt)
+        /// <summary>Turns the hips and returns the yaw the upper body should look at.</summary>
+        private float UpdateLegs(Vector3 velocity, bool isMoving, float aimYaw, float dt)
         {
             _stepWeight = Mathf.MoveTowards(_stepWeight, isMoving || _isRolling ? 0f : 1f, dt / StepBlendSeconds);
 
@@ -329,13 +349,23 @@ namespace LostInFolds.Player
                 _legYaw = Mathf.SmoothDampAngle(
                     _legYaw, rollYaw, ref _legYawVelocity, RollTurnSmoothSeconds, Mathf.Infinity, dt);
                 _stepper.Reset(_legYaw);
-                return;
+                return aimYaw;
             }
 
             if (isMoving)
             {
                 float moveYaw = Mathf.Atan2(velocity.x, velocity.z) * Mathf.Rad2Deg;
-                float target = _facing.ComputeLegYaw(moveYaw, aimYaw, _maxWaistTwist);
+                float lookYaw = aimYaw;
+                float target = moveYaw;
+                if (_playerController.IsRunning)
+                {
+                    lookYaw = _facing.ComputeRunLookYaw(moveYaw, aimYaw);
+                }
+                else
+                {
+                    target = _facing.ComputeLegYaw(moveYaw, aimYaw, _maxWaistTwist);
+                }
+
                 _legYaw = Mathf.SmoothDampAngle(
                     _legYaw, target, ref _legYawVelocity, _turnSmoothSeconds, Mathf.Infinity, dt);
                 if (_stepWeight <= 0f)
@@ -343,9 +373,10 @@ namespace LostInFolds.Player
                     _stepper.Reset(_legYaw);
                 }
 
-                return;
+                return lookYaw;
             }
 
+            _facing.Reset();
             // No stepping while folded flat by the page turn.
             if (Mathf.Abs(transform.localScale.y - 1f) < 0.01f)
             {
@@ -354,6 +385,7 @@ namespace LostInFolds.Player
 
             _legYaw = Mathf.SmoothDampAngle(
                 _legYaw, _stepper.BodyYaw, ref _legYawVelocity, HipSmoothSeconds, Mathf.Infinity, dt);
+            return aimYaw;
         }
 
         private ProceduralLeg CreateLeg(HumanBodyBones thigh, HumanBodyBones shin, HumanBodyBones foot)

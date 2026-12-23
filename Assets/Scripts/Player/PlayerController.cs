@@ -46,6 +46,10 @@ namespace LostInFolds.Player
         public bool IsInvulnerable => _iFrameTimeRemaining > 0f;
         public Vector3 AimDirection => _aimDirection;
         public Vector3 DodgeDirection => _dodgeDirection;
+        /// <summary>Whether the latest movement input was a run. Kept while braking after the input is released.</summary>
+        public bool IsRunning { get; private set; }
+        /// <summary>Real velocity of the last move. Unlike CharacterController.velocity it clears on reset and disable.</summary>
+        public Vector3 Velocity { get; private set; }
         /// <summary>Ground distance from Kimi to the cursor.</summary>
         public float AimDistance => _aimDistance;
         public bool CanDodge => _dodgeTimeRemaining <= 0f && _dodgeCooldownRemaining <= 0f;
@@ -106,8 +110,14 @@ namespace LostInFolds.Player
             Vector3 motion = horizontalVelocity;
             motion.y = _verticalVelocity;
             _characterController.Move(motion * dt);
+            Velocity = _characterController.velocity;
 
             UpdateFacing(dt);
+        }
+
+        private void OnDisable()
+        {
+            Velocity = Vector3.zero;
         }
 
         public void ResetState(Vector3 spawnPosition)
@@ -117,6 +127,7 @@ namespace LostInFolds.Player
             _dodgeCooldownRemaining = 0f;
             _verticalVelocity = 0f;
             _planarVelocity = Vector3.zero;
+            Velocity = Vector3.zero;
             _dodgeBuffer?.Clear();
 
             bool wasEnabled = _characterController.enabled;
@@ -210,7 +221,13 @@ namespace LostInFolds.Player
             }
 
             float speed = _tuningConfig != null ? _tuningConfig.MoveSpeed : 5f;
-            if (_enableWalkRun && _tuningConfig != null && _inputReader != null && !_inputReader.RunHeld)
+            bool isWalking = _enableWalkRun && _tuningConfig != null && _inputReader != null && !_inputReader.RunHeld;
+            if (moveDirection.sqrMagnitude > 0.01f)
+            {
+                IsRunning = !isWalking;
+            }
+
+            if (isWalking)
             {
                 speed = _tuningConfig.WalkSpeed;
             }

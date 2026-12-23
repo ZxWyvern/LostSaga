@@ -42,6 +42,26 @@ namespace LostInFolds.Tests.EditMode
         }
 
         [Test]
+        public void RunningAwayFromCursor_LooksAheadAndNeverRunsBackward()
+        {
+            var facing = new LocomotionFacing();
+            facing.ComputeLegYaw(180f, 0f, 60f);
+            Assert.AreEqual(180f, facing.ComputeRunLookYaw(180f, 0f), 0.001f);
+            Assert.IsFalse(facing.IsBackward);
+            Assert.IsTrue(facing.IsLookingAhead);
+        }
+
+        [Test]
+        public void RunningSideways_StillLooksAtCursor()
+        {
+            var facing = new LocomotionFacing();
+            Assert.AreEqual(0f, facing.ComputeRunLookYaw(90f, 0f), 0.001f);
+            facing.ComputeRunLookYaw(130f, 0f);
+            Assert.AreEqual(110f, facing.ComputeRunLookYaw(110f, 0f), 0.001f, "Must not flicker between both looks");
+            Assert.AreEqual(0f, facing.ComputeRunLookYaw(90f, 0f), 0.001f);
+        }
+
+        [Test]
         public void AnglesWrapAround360()
         {
             Assert.AreEqual(370f, new LocomotionFacing().ComputeLegYaw(10f, 350f, 60f), 0.001f);
