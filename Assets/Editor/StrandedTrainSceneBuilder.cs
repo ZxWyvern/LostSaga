@@ -60,6 +60,10 @@ namespace LostInFolds.Editor
         private const string AirLeakClipPath = "Assets/PrologTrain/_Project/Audio/Ambience/AirLeakLoopClip.wav";
         private const string DoorBumpClipPath = "Assets/PrologTrain/_Project/Audio/SFX/DoorLockSealClip.wav";
         private const string DoorOpenClipPath = "Assets/PrologTrain/_Project/Audio/SFX/DoorSlideOpenClip.wav";
+        private const string SparkBurstClipPath = "Assets/PrologTrain/_Project/Audio/SFX/sfxmint-fire-electric-spark-36.mp3";
+        private const string PowerOutageClipPath = "Assets/PrologTrain/_Project/Audio/SFX/sfxmint-power-outage-07.mp3";
+        private const string FootstepClipPath = "Assets/PrologTrain/_Project/Audio/SFX/MetalFootstepClip3.wav";
+        private const string SuspenseBgmClipPath = "Assets/PrologTrain/_Project/Audio/Music/Look Out - Myuu.ogg";
 
         private const string PcRpAssetPath = "Assets/Settings/PC_RPAsset.asset";
         private const string PrologRendererPath = "Assets/PrologTrain/Settings/Prolog_Renderer.asset";
@@ -111,8 +115,8 @@ namespace LostInFolds.Editor
 
             MaterialPalette pal = LoadOrBuildPalette();
 
-            // Set crashed nose dive to -6.5 deg & y=15.66 so outside nose digs into turf while cabin floor stays cleanly above Book paper
-            Transform car1 = PrepareCarriageRoot(page01.transform, "Kereta patahan", new Vector3(0.65f, 15.66f, -17.07f), new Vector3(353.5f, 351.9f, 0.1f));
+            // Set crashed nose dive to -5.0 deg & y=16.02 so cabin floor sits cleanly above every grass blade tip while lower keel rests flush in turf
+            Transform car1 = PrepareCarriageRoot(page01.transform, "Kereta patahan", new Vector3(0.65f, 16.02f, -17.07f), new Vector3(355.0f, 351.9f, 0.1f));
             Transform car2 = PrepareCarriageRoot(page01.transform, "Kereta patahan(1)", new Vector3(-1.71f, 15.76f, -0.35f), new Vector3(10.4f, 351.9f, 359.7f));
 
             BuildEngineSpaceCarriage(car1, pal, out Transform jammedDoor, out Transform consoleLook, out Light cabinLight, out Light fireLight);
@@ -417,7 +421,7 @@ namespace LostInFolds.Editor
         private static void BuildEngineSpaceTrainExterior(Transform visuals, MaterialPalette pal, out Transform jammedDoorLeaf)
         {
             // Dark titanium lower keel & armored outer hull walls
-            AddPart("OuterUnderKeel", PrimitiveType.Cube, visuals, new Vector3(0f, -2.04f, 0.45f), new Vector3(4.32f, 0.56f, 12.6f), pal.Gunmetal);
+            AddPart("OuterUnderKeel", PrimitiveType.Cube, visuals, new Vector3(0f, -2.14f, 0.45f), new Vector3(4.32f, 0.78f, 12.6f), pal.Gunmetal);
             AddPart("OuterSideLeft", PrimitiveType.Cube, visuals, new Vector3(-2.06f, -0.26f, 0.65f), new Vector3(0.22f, 2.94f, 11.9f), pal.HullArmor);
             AddPart("OuterSideRightFront", PrimitiveType.Cube, visuals, new Vector3(2.06f, -0.26f, -2.30f), new Vector3(0.22f, 2.94f, 5.65f), pal.HullArmor);
             AddPart("OuterSideRightRear", PrimitiveType.Cube, visuals, new Vector3(2.06f, -0.26f, 4.55f), new Vector3(0.22f, 2.94f, 4.20f), pal.HullArmor);
@@ -450,7 +454,7 @@ namespace LostInFolds.Editor
             AddPart("NoseProwLower", PrimitiveType.Cube, visuals, new Vector3(0f, -1.24f, -5.95f), new Vector3(3.96f, 1.10f, 2.35f), pal.Gunmetal, new Vector3(14f, 0f, 0f));
             AddPart("NoseProwUpper", PrimitiveType.Cube, visuals, new Vector3(0f, 0.04f, -5.58f), new Vector3(3.42f, 1.28f, 2.35f), pal.HullArmor, new Vector3(34f, 0f, 0f));
             AddPart("NoseApexCap", PrimitiveType.Cube, visuals, new Vector3(0f, -0.72f, -6.95f), new Vector3(2.80f, 0.72f, 1.45f), pal.TealTrim, new Vector3(24f, 0f, 0f));
-            AddPart("NoseChinDeflector", PrimitiveType.Cube, visuals, new Vector3(0f, -1.96f, -7.10f), new Vector3(3.65f, 0.42f, 0.96f), pal.Charcoal, new Vector3(-8f, 0f, 0f));
+            AddPart("NoseChinDeflector", PrimitiveType.Cube, visuals, new Vector3(0f, -2.12f, -7.10f), new Vector3(3.65f, 0.54f, 0.96f), pal.Charcoal, new Vector3(-8f, 0f, 0f));
             AddPart("BridgeVisorGlass", PrimitiveType.Cube, visuals, new Vector3(0f, 0.24f, -6.18f), new Vector3(2.96f, 0.88f, 0.22f), pal.Glass, new Vector3(34f, 0f, 0f));
             AddPart("BridgeVisorGlowTrim", PrimitiveType.Cube, visuals, new Vector3(0f, -0.22f, -6.48f), new Vector3(3.02f, 0.08f, 0.24f), pal.CyanGlow, new Vector3(34f, 0f, 0f));
             AddPart("BridgeVisorSpine", PrimitiveType.Cube, visuals, new Vector3(0f, 0.24f, -6.28f), new Vector3(0.20f, 0.94f, 0.26f), pal.Silver, new Vector3(34f, 0f, 0f));
@@ -610,7 +614,7 @@ namespace LostInFolds.Editor
         {
             var skid = new GameObject($"MaglevSkid_{localZ:F1}").transform;
             skid.SetParent(parent, false);
-            skid.localPosition = new Vector3(0f, -2.26f, localZ);
+            skid.localPosition = new Vector3(0f, -2.44f, localZ);
             AddPart("SkidChassis", PrimitiveType.Cube, skid, Vector3.zero, new Vector3(3.25f, 0.34f, 2.35f), pal.Gunmetal);
             AddPart("RepulsorPadL", PrimitiveType.Cube, skid, new Vector3(-1.42f, -0.18f, 0f), new Vector3(0.55f, 0.18f, 2.05f), pal.TealTrim);
             AddPart("RepulsorPadR", PrimitiveType.Cube, skid, new Vector3(1.42f, -0.18f, 0f), new Vector3(0.55f, 0.18f, 2.05f), pal.TealTrim);
@@ -1032,6 +1036,10 @@ namespace LostInFolds.Editor
             so.FindProperty("airLeakClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AirLeakClipPath);
             so.FindProperty("pryBumpClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(DoorBumpClipPath);
             so.FindProperty("doorOpenBurstClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(DoorOpenClipPath);
+            so.FindProperty("sparkBurstClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SparkBurstClipPath);
+            so.FindProperty("powerOutageClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(PowerOutageClipPath);
+            so.FindProperty("footstepClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(FootstepClipPath);
+            so.FindProperty("suspenseBgmClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SuspenseBgmClipPath);
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

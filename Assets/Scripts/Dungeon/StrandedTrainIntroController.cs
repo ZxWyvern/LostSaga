@@ -59,6 +59,10 @@ namespace LostInFolds.Dungeon
         [SerializeField] private AudioClip airLeakClip;
         [SerializeField] private AudioClip pryBumpClip;
         [SerializeField] private AudioClip doorOpenBurstClip;
+        [SerializeField] private AudioClip sparkBurstClip;
+        [SerializeField] private AudioClip powerOutageClip;
+        [SerializeField] private AudioClip footstepClip;
+        [SerializeField] private AudioClip suspenseBgmClip;
 
         [Header("Coordinates & Door Poses")]
         [SerializeField] private Vector3 doorwayPlayerStart = new Vector3(3.15f, 13.32f, -15.20f);
@@ -88,6 +92,8 @@ namespace LostInFolds.Dungeon
         private Image _fadeOverlay;
         private Text _promptText;
         private CanvasGroup _promptGroup;
+        private Text _subtitleText;
+        private CanvasGroup _subtitleGroup;
 
         private GameObject _fppHandsRoot;
         private Transform _leftArmPivot;
@@ -96,6 +102,12 @@ namespace LostInFolds.Dungeon
         private AudioSource _alarmSource;
         private AudioSource _fireSparkSource;
         private AudioSource _airLeakSource;
+        private AudioSource _ringingSource;
+        private AudioSource _bgmSource;
+        private readonly System.Collections.Generic.List<AudioLowPassFilter> _lowPassFilters = new System.Collections.Generic.List<AudioLowPassFilter>(4);
+        private readonly System.Collections.Generic.List<GameObject> _audioChannelObjects = new System.Collections.Generic.List<GameObject>(6);
+        private AudioClip _proceduralRingClip;
+        private AudioClip _proceduralHeartClip;
 
         private int _pryCount;
         private float _pryCooldown;
@@ -106,6 +118,13 @@ namespace LostInFolds.Dungeon
         private float _baseEmergencyIntensity;
         private float _baseFireIntensity;
         private float _nextAlarmBeepTime;
+        private float _nextHeartbeatTime;
+        private bool _blackoutBurstTriggered;
+        private bool _glanceStep1Played;
+        private bool _glanceStep2Played;
+        private bool _glanceStep3Played;
+        private bool _exitFootstep1Played;
+        private bool _exitFootstep2Played;
 
         private Vector3 _pullbackStartPos;
         private Quaternion _pullbackStartRot;
@@ -114,6 +133,14 @@ namespace LostInFolds.Dungeon
         private UniversalAdditionalCameraData _urpCameraData;
         private bool _savedRenderState;
         private bool _origRenderPostProcessing;
+
+        private VolumeProfile _runtimeVolumeProfile;
+        private Vignette _volVignette;
+        private ChromaticAberration _volChromatic;
+        private LensDistortion _volDistortion;
+        private float _caSpike;
+        private float _fireFlashBoost;
+        private float _currentCutoff = 380f;
 
         private void Awake()
         {
@@ -159,10 +186,13 @@ namespace LostInFolds.Dungeon
                 _baseFireIntensity = cockpitFireLight.intensity;
             }
 
-            _sfxSource = Create2DAudioSource(false, 1f);
-            _alarmSource = Create2DAudioSource(true, 0.36f);
-            _fireSparkSource = Create2DAudioSource(true, 0.42f);
-            _airLeakSource = Create2DAudioSource(true, 0.35f);
+            _sfxSource = Create2DAudioSource("SFX", false, 1f, true);
+            _alarmSource = Create2DAudioSource("Alarm", true, 0.36f, true);
+            _fireSparkSource = Create2DAudioSource("Sparks", true, 0.42f, true);
+            _airLeakSource = Create2DAudioSource("AirLeak", true, 0.35f, true);
+            _ringingSource = Create2DAudioSource("Ringing", true, 0.16f, false);
+            _bgmSource = Create2DAudioSource("SuspenseBGM", true, 0f, false);
+            BuildProceduralClips();
         }
 
         private void DisableForeignCamerasAndListeners()
@@ -192,14 +222,65 @@ namespace LostInFolds.Dungeon
             }
         }
 
-        private AudioSource Create2DAudioSource(bool loop, float volume)
+        private AudioSource Create2DAudioSource(string channelName, bool loop, float volume, bool addLowPass)
         {
-            var src = gameObject.AddComponent<AudioSource>();
+            var go = new GameObject($"IntroAudio_{channelName}");
+            go.transform.SetParent(transform, false);
+            _audioChannelObjects.Add(go);
+
+            var src = go.AddComponent<AudioSource>();
             src.playOnAwake = false;
             src.spatialBlend = 0f;
             src.loop = loop;
             src.volume = volume;
+            if (addLowPass)
+            {
+                var lpf = go.AddComponent<AudioLowPassFilter>();
+                lpf.cutoffFrequency = 380f;
+                lpf.lowpassResonanceQ = 1.15f;
+                _lowPassFilters.Add(lpf);
+            }
             return src;
+        }
+
+        private void BuildProceduralClips()
+        {
+            const int sr = 22050;
+            int ringSamples = sr * 2;
+            _proceduralRingClip = AudioClip.Create("ConcussionRing", ringSamples, 1, sr, false);
+            var ringData = new float[ringSamples];
+            for (int i = 0; i < ringSamples; i++)
+            {
+                float t = (float)i / sr;
+                float mod = 0.78f + 0.22f * Mathf.Sin(t * 2f * Mathf.PI * 1.5f);
+                ringData[i] = Mathf.Sin(t * 2f * Mathf.PI * 3750f) * 0.08f * mod;
+            }
+            _proceduralRingClip.SetData(ringData, 0);
+
+            int heartSamples = (int)(sr * 0.65f);
+            _proceduralHeartClip = AudioClip.Create("HeartbeatThump", heartSamples, 1, sr, false);
+            var heartData = new float[heartSamples];
+            for (int i = 0; i < heartSamples; i++)
+            {
+                float t = (float)i / sr;
+                float b1 = Mathf.Exp(-t * 24f) * Mathf.Sin(t * 2f * Mathf.PI * 52f);
+                float t2 = t - 0.18f;
+                float b2 = t2 > 0f ? Mathf.Exp(-t2 * 28f) * Mathf.Sin(t2 * 2f * Mathf.PI * 44f) * 0.72f : 0f;
+                heartData[i] = Mathf.Clamp((b1 + b2) * 0.85f, -1f, 1f);
+            }
+            _proceduralHeartClip.SetData(heartData, 0);
+        }
+
+        private void SetAudioLowPassCutoff(float cutoffHz)
+        {
+            _currentCutoff = cutoffHz;
+            for (int i = 0; i < _lowPassFilters.Count; i++)
+            {
+                if (_lowPassFilters[i] != null)
+                {
+                    _lowPassFilters[i].cutoffFrequency = cutoffHz;
+                }
+            }
         }
 
         private void Start()
@@ -227,7 +308,9 @@ namespace LostInFolds.Dungeon
             }
 
             ApplyCutsceneShaderState(true);
+            SetupRuntimeVolumeOverrides();
             SetActiveVcam(vcamBlackout, 0f, true);
+            SetAudioLowPassCutoff(360f);
 
             CacheKimiRenderers();
             SetKimiVisible(false);
@@ -252,7 +335,9 @@ namespace LostInFolds.Dungeon
             _phaseElapsed = 0f;
             _totalElapsed = 0f;
             _shaderRestoredForMeadow = false;
-            _nextAlarmBeepTime = 0.25f;
+            _nextAlarmBeepTime = 0.35f;
+            _nextHeartbeatTime = 0.20f;
+            _blackoutBurstTriggered = false;
             ApplyBlackoutCamera(0f);
         }
 
@@ -267,16 +352,17 @@ namespace LostInFolds.Dungeon
             _phaseElapsed += dt;
             _totalElapsed += dt;
 
-            UpdateCabinLighting(_totalElapsed);
+            UpdateCabinLighting(_totalElapsed, dt);
             UpdateCabinAlarm(_totalElapsed);
+            UpdateTraumaPostProcess(dt);
 
             switch (_phase)
             {
                 case IntroPhase.UnconsciousBlackout:
-                    UpdateUnconsciousBlackoutPhase();
+                    UpdateUnconsciousBlackoutPhase(dt);
                     break;
                 case IntroPhase.StandAndTurnToDoor:
-                    UpdateStandAndTurnPhase();
+                    UpdateStandAndTurnPhase(dt);
                     break;
                 case IntroPhase.PryDoor:
                     UpdatePryDoorPhase(dt);
@@ -306,6 +392,18 @@ namespace LostInFolds.Dungeon
                 _airLeakSource.clip = airLeakClip;
                 _airLeakSource.Play();
             }
+
+            if (_ringingSource != null && _proceduralRingClip != null)
+            {
+                _ringingSource.clip = _proceduralRingClip;
+                _ringingSource.volume = 0.22f;
+                _ringingSource.Play();
+            }
+
+            if (powerOutageClip != null)
+            {
+                PlayOneShot(powerOutageClip, 0.55f);
+            }
         }
 
         private void UpdateCabinAlarm(float t)
@@ -316,11 +414,17 @@ namespace LostInFolds.Dungeon
                 {
                     if (_alarmSource != null)
                     {
-                        _alarmSource.PlayOneShot(alarmClip, 0.42f);
+                        _alarmSource.PlayOneShot(alarmClip, 0.44f);
                     }
 
                     _nextAlarmBeepTime = t + 1.55f;
                 }
+            }
+
+            if (_bgmSource != null && suspenseBgmClip != null && _bgmSource.isPlaying)
+            {
+                float targetVol = _phase == IntroPhase.StepOutAndPullback ? 0.08f : 0.16f;
+                _bgmSource.volume = Mathf.MoveTowards(_bgmSource.volume, targetVol, Time.deltaTime * 0.12f);
             }
         }
 
@@ -329,33 +433,72 @@ namespace LostInFolds.Dungeon
             if (_alarmSource != null) _alarmSource.Stop();
             if (_fireSparkSource != null) _fireSparkSource.Stop();
             if (_airLeakSource != null) _airLeakSource.Stop();
+            if (_ringingSource != null) _ringingSource.Stop();
+            if (_bgmSource != null) _bgmSource.Stop();
         }
 
-        private void UpdateUnconsciousBlackoutPhase()
+        private void UpdateUnconsciousBlackoutPhase(float dt)
         {
-            const float blackoutDuration = 1.95f;
+            const float blackoutDuration = 3.80f;
             float p = Mathf.Clamp01(_phaseElapsed / blackoutDuration);
 
-            // Subnautica-like groggy eyelid blink (dark/cream fade in -> half blink -> open clearly)
+            // Heartbeat thumps during concussed darkness
+            if (p < 0.72f && _totalElapsed >= _nextHeartbeatTime)
+            {
+                if (_ringingSource != null && _proceduralHeartClip != null)
+                {
+                    _ringingSource.PlayOneShot(_proceduralHeartClip, Mathf.Lerp(0.75f, 0.35f, p));
+                }
+                _nextHeartbeatTime = _totalElapsed + 1.08f;
+            }
+
+            // Dramatic triple-blink awakening curve
             if (_fadeOverlay != null)
             {
                 float alpha;
-                if (p < 0.25f)
-                {
-                    alpha = Mathf.Lerp(1f, 0.35f, p / 0.25f);
-                }
-                else if (p < 0.45f)
-                {
-                    alpha = Mathf.Lerp(0.35f, 0.78f, (p - 0.25f) / 0.20f);
-                }
-                else
-                {
-                    alpha = Mathf.Lerp(0.78f, 0f, Mathf.Clamp01((p - 0.45f) / 0.45f));
-                }
+                if (p < 0.14f) alpha = 1f;
+                else if (p < 0.25f) alpha = Mathf.Lerp(1f, 0.56f, (p - 0.14f) / 0.11f);
+                else if (p < 0.34f) alpha = Mathf.Lerp(0.56f, 0.96f, (p - 0.25f) / 0.09f);
+                else if (p < 0.52f) alpha = Mathf.Lerp(0.96f, 0.22f, (p - 0.34f) / 0.18f);
+                else if (p < 0.62f) alpha = Mathf.Lerp(0.22f, 0.74f, (p - 0.52f) / 0.10f);
+                else alpha = Mathf.Lerp(0.74f, 0f, Mathf.Clamp01((p - 0.62f) / 0.22f));
 
-                Color c = Color.Lerp(new Color(0.05f, 0.05f, 0.07f, 1f), WarmCreamColor, 0.25f);
+                Color c = Color.Lerp(new Color(0.04f, 0.04f, 0.06f, 1f), WarmCreamColor, 0.18f);
                 c.a = alpha;
                 _fadeOverlay.color = c;
+            }
+
+            if (p >= 0.36f && p < 0.95f)
+            {
+                SetSubtitle("Kepalaku... apa kereta ini baru saja terjatuh?", Mathf.Clamp01((p - 0.36f) / 0.12f));
+            }
+            else if (p >= 0.95f)
+            {
+                SetSubtitle(string.Empty, 0f);
+            }
+
+            // Sudden console short-circuit burst snaps hearing sharp & shakes camera
+            if (!_blackoutBurstTriggered && _phaseElapsed >= 2.55f)
+            {
+                _blackoutBurstTriggered = true;
+                _fireFlashBoost = 2.8f;
+                _caSpike = 0.85f;
+                PlayOneShot(sparkBurstClip != null ? sparkBurstClip : pryBumpClip, 0.95f);
+                if (_bgmSource != null && suspenseBgmClip != null && !_bgmSource.isPlaying)
+                {
+                    _bgmSource.clip = suspenseBgmClip;
+                    _bgmSource.volume = 0f;
+                    _bgmSource.Play();
+                }
+            }
+
+            float targetCutoff = _blackoutBurstTriggered ? 22000f : Mathf.Lerp(340f, 950f, p);
+            SetAudioLowPassCutoff(Mathf.MoveTowards(_currentCutoff, targetCutoff, dt * (_blackoutBurstTriggered ? 42000f : 400f)));
+
+            if (_ringingSource != null)
+            {
+                float ringTarget = _blackoutBurstTriggered ? 0f : 0.22f;
+                _ringingSource.volume = Mathf.MoveTowards(_ringingSource.volume, ringTarget, dt * 0.35f);
             }
 
             ApplyBlackoutCamera(p);
@@ -371,43 +514,52 @@ namespace LostInFolds.Dungeon
 
                 if (blackoutNoise != null) blackoutNoise.AmplitudeGain = 0f;
                 SetActiveVcam(vcamStandAndDoor, 0.35f, false);
+                SetLeftBraceHandOnly(true);
                 _phase = IntroPhase.StandAndTurnToDoor;
                 _phaseElapsed = 0f;
+                _glanceStep1Played = false;
+                _glanceStep2Played = false;
+                _glanceStep3Played = false;
             }
         }
 
         private void ApplyBlackoutCamera(float p)
         {
-            float breathe = Mathf.Sin(p * Mathf.PI * 2f) * 0.03f;
-            Vector3 eyePos = carriageRoot.TransformPoint(SlumpedLocalPos + new Vector3(0f, breathe, 0f));
+            float breathe = Mathf.Sin(p * Mathf.PI * 3f) * 0.032f;
+            float flinch = _blackoutBurstTriggered ? Mathf.Exp(-Mathf.Max(0f, _phaseElapsed - 2.55f) * 4.5f) * 0.16f : 0f;
+            Vector3 eyePos = carriageRoot.TransformPoint(SlumpedLocalPos + new Vector3(-flinch * 0.25f, breathe - flinch * 0.20f, flinch));
 
             Vector3 consoleWorld = cockpitConsoleLookTarget != null
                 ? cockpitConsoleLookTarget.position
                 : carriageRoot.TransformPoint(new Vector3(0.05f, -0.78f, -3.35f));
             Quaternion lookConsole = Quaternion.LookRotation((consoleWorld - eyePos).normalized, Vector3.up);
-            float slumpedRoll = Mathf.Lerp(28f, 22f, Mathf.SmoothStep(0f, 1f, p));
+            float slumpedRoll = Mathf.Lerp(34f, 26f, Mathf.SmoothStep(0f, 1f, p)) - flinch * 18f;
             Quaternion rot = lookConsole * Quaternion.Euler(0f, 0f, slumpedRoll);
+            float fov = Mathf.Lerp(70f, 65f, p) + flinch * 16f;
 
-            SetVcamPose(vcamBlackout, eyePos, rot, 66f);
+            SetVcamPose(vcamBlackout, eyePos, rot, fov);
             if (blackoutNoise != null)
             {
-                blackoutNoise.AmplitudeGain = Mathf.Lerp(0.18f, 0.32f, p);
+                float burstShake = _blackoutBurstTriggered ? Mathf.Exp(-Mathf.Max(0f, _phaseElapsed - 2.55f) * 3.8f) * 1.65f : 0f;
+                blackoutNoise.AmplitudeGain = Mathf.Lerp(0.16f, 0.34f, p) + burstShake;
             }
             if (p <= 0f)
             {
                 mainCamera.transform.SetPositionAndRotation(eyePos, rot);
-                mainCamera.fieldOfView = 66f;
+                mainCamera.fieldOfView = fov;
             }
         }
 
-        private void UpdateStandAndTurnPhase()
+        private void UpdateStandAndTurnPhase(float dt)
         {
-            const float totalStandAndWalk = 2.35f;
+            const float totalStandAndWalk = 3.60f;
             float p = Mathf.Clamp01(_phaseElapsed / totalStandAndWalk);
 
             Vector3 consoleWorld = cockpitConsoleLookTarget != null
                 ? cockpitConsoleLookTarget.position
                 : carriageRoot.TransformPoint(new Vector3(0.05f, -0.78f, -3.35f));
+            Vector3 leverWorld = carriageRoot.TransformPoint(new Vector3(-0.56f, -0.75f, -3.12f));
+            Vector3 rearBreakWorld = carriageRoot.TransformPoint(new Vector3(0f, -0.25f, 3.25f));
             Vector3 doorWorld = jammedDoorLeaf != null
                 ? jammedDoorLeaf.position
                 : carriageRoot.TransformPoint(new Vector3(2.14f, -0.28f, 1.45f));
@@ -416,22 +568,60 @@ namespace LostInFolds.Dungeon
             float roll;
             Vector3 lookTargetWorld;
 
-            if (p < 0.52f)
+            if (p < 0.38f)
             {
-                // Push up off the tilted floor while glancing at the burning console & pulled lever
-                float sp = Mathf.SmoothStep(0f, 1f, p / 0.52f);
-                localEye = Vector3.Lerp(SlumpedLocalPos, CockpitStandLocalPos, sp);
-                roll = Mathf.Lerp(22f, 0f, sp);
-                lookTargetWorld = Vector3.Lerp(consoleWorld, Vector3.Lerp(consoleWorld, doorWorld, 0.25f), sp);
+                // Push up off deck bracing left arm on console edge while glancing at the pulled red brake lever
+                float sp = Mathf.SmoothStep(0f, 1f, p / 0.38f);
+                localEye = Vector3.Lerp(SlumpedLocalPos, CockpitStandLocalPos, sp) + new Vector3(0f, -Mathf.Sin(sp * Mathf.PI) * 0.08f, 0f);
+                roll = Mathf.Lerp(26f, -5f, sp);
+                lookTargetWorld = Vector3.Lerp(consoleWorld, leverWorld, Mathf.SmoothStep(0f, 1f, sp));
+
+                if (_leftArmPivot != null)
+                {
+                    float push = Mathf.Sin(sp * Mathf.PI);
+                    _leftArmPivot.localPosition = new Vector3(-0.24f, Mathf.Lerp(-0.34f, -0.14f, sp) - push * 0.06f, 0.44f);
+                    _leftArmPivot.localRotation = Quaternion.Euler(-28f + sp * 22f, 22f, -18f);
+                }
+
+                SetSubtitle("Rem darurat sudah ditarik penuh... tapi gerbong tetap terbelah!", Mathf.Clamp01(sp * 2f));
+            }
+            else if (p < 0.65f)
+            {
+                // Drop brace arm, take heavy step back & whip glance toward ruptured Penyambung behind
+                SetLeftBraceHandOnly(false);
+                if (!_glanceStep1Played)
+                {
+                    _glanceStep1Played = true;
+                    PlayOneShot(footstepClip, 0.65f);
+                }
+
+                float gp = Mathf.SmoothStep(0f, 1f, (p - 0.38f) / 0.27f);
+                roll = Mathf.Lerp(-5f, 3f, Mathf.Sin(gp * Mathf.PI));
+                localEye = Vector3.Lerp(CockpitStandLocalPos, new Vector3(0.10f, -0.18f, -0.15f), gp);
+                lookTargetWorld = gp < 0.52f
+                    ? Vector3.Lerp(leverWorld, rearBreakWorld, gp / 0.52f)
+                    : Vector3.Lerp(rearBreakWorld, doorWorld, (gp - 0.52f) / 0.48f);
             }
             else
             {
-                // Turn right toward the daylight crack at the jammed door and walk up to it
-                float wp = Mathf.SmoothStep(0f, 1f, (p - 0.52f) / 0.48f);
-                float headBob = Mathf.Abs(Mathf.Sin(wp * Mathf.PI * 3f)) * 0.035f;
-                localEye = Vector3.Lerp(CockpitStandLocalPos, DoorStandLocalPos, wp) + new Vector3(0f, headBob, 0f);
-                roll = 0f;
-                lookTargetWorld = Vector3.Lerp(Vector3.Lerp(consoleWorld, doorWorld, 0.25f), doorWorld, Mathf.Clamp01(wp * 1.4f));
+                // Heavy limping walk up to the daylight slit at jammed right airlock door
+                float wp = Mathf.SmoothStep(0f, 1f, (p - 0.65f) / 0.35f);
+                if (!_glanceStep2Played && wp > 0.15f)
+                {
+                    _glanceStep2Played = true;
+                    PlayOneShot(footstepClip, 0.72f);
+                }
+                if (!_glanceStep3Played && wp > 0.62f)
+                {
+                    _glanceStep3Played = true;
+                    PlayOneShot(footstepClip, 0.78f);
+                }
+
+                float headBob = Mathf.Abs(Mathf.Sin(wp * Mathf.PI * 2.5f)) * 0.045f;
+                localEye = Vector3.Lerp(new Vector3(0.10f, -0.18f, -0.15f), DoorStandLocalPos, wp) + new Vector3(0f, headBob, 0f);
+                roll = Mathf.Sin(wp * Mathf.PI * 2f) * 2.2f;
+                lookTargetWorld = doorWorld;
+                SetSubtitle("Masih ada celah di pintu airlock kanan — aku harus keluar!", Mathf.Clamp01(wp * 2.2f));
             }
 
             Vector3 worldPos = carriageRoot.TransformPoint(localEye);
@@ -439,16 +629,17 @@ namespace LostInFolds.Dungeon
             SetVcamPose(vcamStandAndDoor, worldPos, worldRot, Mathf.Lerp(66f, 64f, p));
             if (standDoorNoise != null)
             {
-                standDoorNoise.AmplitudeGain = p < 0.52f ? 0.24f : 0.42f;
+                standDoorNoise.AmplitudeGain = p < 0.38f ? 0.38f : 0.48f;
             }
 
             if (p >= 1f)
             {
+                SetSubtitle(string.Empty, 0f);
                 _phase = IntroPhase.PryDoor;
                 _phaseElapsed = 0f;
                 _pryCount = 0;
-                _pryCooldown = 0.20f;
-                _autoPryTimer = 1.15f;
+                _pryCooldown = 0.24f;
+                _autoPryTimer = 1.65f;
                 SetFppHandsActive(true);
                 UpdatePromptText();
             }
@@ -474,29 +665,32 @@ namespace LostInFolds.Dungeon
 
             Vector3 camBasePos = carriageRoot.TransformPoint(DoorStandLocalPos);
             float joltNorm = _pryJoltRemaining / 0.28f;
+            float heavePullback = joltNorm > 0.72f ? -0.055f * ((joltNorm - 0.72f) / 0.28f) : 0.045f * Mathf.Sin(joltNorm * Mathf.PI);
             Vector3 shakeOffset = joltNorm > 0f
-                ? new Vector3(Mathf.Sin(_totalElapsed * 48f) * 0.03f, Mathf.Cos(_totalElapsed * 62f) * 0.03f, 0f) * joltNorm
+                ? new Vector3(heavePullback + Mathf.Sin(_totalElapsed * 48f) * 0.03f, Mathf.Cos(_totalElapsed * 62f) * 0.03f, 0f) * joltNorm
                 : Vector3.zero;
             Vector3 doorAim = carriageRoot.TransformPoint(new Vector3(2.18f, -0.28f, Mathf.Lerp(1.38f, 1.60f, _doorSlideCurrent)));
             Quaternion baseLook = Quaternion.LookRotation((doorAim - camBasePos).normalized, Vector3.up);
             SetVcamPose(
                 vcamStandAndDoor,
                 camBasePos + shakeOffset,
-                baseLook * Quaternion.Euler(joltNorm * 2.5f, 0f, rattle * 0.45f),
-                Mathf.Lerp(64f, 66f, _doorSlideCurrent));
+                baseLook * Quaternion.Euler(joltNorm * 3.0f, 0f, rattle * 0.55f),
+                Mathf.Lerp(64f, 67f, _doorSlideCurrent) - heavePullback * 18f);
             if (standDoorNoise != null)
             {
-                standDoorNoise.AmplitudeGain = 0.22f + joltNorm * 1.65f;
+                standDoorNoise.AmplitudeGain = 0.22f + joltNorm * 2.15f;
             }
 
             if (_leftArmPivot != null && _rightArmPivot != null)
             {
-                float shove = Mathf.Sin(joltNorm * Mathf.PI) * 0.24f;
+                float shove = joltNorm > 0.72f
+                    ? -0.07f * ((joltNorm - 0.72f) / 0.28f)
+                    : Mathf.Sin((joltNorm / 0.72f) * Mathf.PI) * 0.27f;
                 float idleBreath = Mathf.Sin(_totalElapsed * 3.5f) * 0.015f;
                 _leftArmPivot.localPosition = new Vector3(-0.22f, -0.18f + idleBreath, 0.42f + shove);
                 _rightArmPivot.localPosition = new Vector3(0.22f, -0.17f + idleBreath, 0.44f + shove);
-                _leftArmPivot.localRotation = Quaternion.Euler(-14f - shove * 28f, 18f, -10f);
-                _rightArmPivot.localRotation = Quaternion.Euler(-14f - shove * 28f, -16f, 10f);
+                _leftArmPivot.localRotation = Quaternion.Euler(-14f - shove * 32f, 18f, -10f);
+                _rightArmPivot.localRotation = Quaternion.Euler(-14f - shove * 32f, -16f, 10f);
             }
 
             if (_promptGroup != null)
@@ -507,7 +701,7 @@ namespace LostInFolds.Dungeon
             if (_pryCount >= 3 && _doorSlideCurrent >= 0.96f)
             {
                 SetDoorState(1f, 0f);
-                SetFppHandsActive(false);
+                SetRightShieldHandOnly(true);
                 if (standDoorNoise != null) standDoorNoise.AmplitudeGain = 0f;
                 if (_promptGroup != null)
                 {
@@ -522,6 +716,8 @@ namespace LostInFolds.Dungeon
                 _phase = IntroPhase.StepOutAndPullback;
                 _phaseElapsed = 0f;
                 _pullbackStarted = false;
+                _exitFootstep1Played = false;
+                _exitFootstep2Played = false;
             }
         }
 
@@ -534,17 +730,20 @@ namespace LostInFolds.Dungeon
 
             _pryCount++;
             _pryCooldown = 0.28f;
-            _autoPryTimer = 1.35f;
-            _pryJoltRemaining = 0.28f;
+            _autoPryTimer = 1.65f;
+            _pryJoltRemaining = 0.30f;
+            _caSpike = 0.55f;
 
             _doorSlideTarget = _pryCount == 1 ? 0.20f : _pryCount == 2 ? 0.48f : 1.0f;
             if (_pryCount < 3)
             {
-                PlayOneShot(pryBumpClip, 0.85f);
+                PlayOneShot(pryBumpClip, 0.88f);
+                PlayOneShot(sparkBurstClip, 0.42f);
             }
             else
             {
-                PlayOneShot(doorOpenBurstClip != null ? doorOpenBurstClip : pryBumpClip, 0.95f);
+                PlayOneShot(doorOpenBurstClip != null ? doorOpenBurstClip : pryBumpClip, 0.98f);
+                PlayOneShot(sparkBurstClip, 0.65f);
             }
 
             UpdatePromptText();
@@ -552,22 +751,24 @@ namespace LostInFolds.Dungeon
 
         private void UpdateStepOutAndPullbackPhase(float dt)
         {
-            const float stepDuration = 1.65f;
-            const float pullbackStart = 0.45f;
-            const float pullbackDuration = 1.65f;
-            const float shaderSwitchTime = 0.20f;
+            const float stumbleEnd = 0.95f;
+            const float recoverPauseEnd = 1.38f;
+            const float walkEnd = 2.95f;
+            const float pullbackStart = 0.95f;
+            const float pullbackDuration = 2.45f;
+            const float shaderSwitchTime = 0.22f;
 
-            // Daylight eye-adjust flash across the threshold, swapping renderer from Prolog_Renderer -> PC_Renderer
+            // Daylight eye-adjust flash across threshold, swapping renderer from Prolog_Renderer -> PC_Renderer
             if (_fadeOverlay != null)
             {
                 float flashAlpha = 0f;
                 if (_phaseElapsed >= 0.04f && _phaseElapsed < shaderSwitchTime)
                 {
-                    flashAlpha = Mathf.Lerp(0f, 0.56f, (_phaseElapsed - 0.04f) / (shaderSwitchTime - 0.04f));
+                    flashAlpha = Mathf.Lerp(0f, 0.70f, (_phaseElapsed - 0.04f) / (shaderSwitchTime - 0.04f));
                 }
-                else if (_phaseElapsed >= shaderSwitchTime && _phaseElapsed < 0.46f)
+                else if (_phaseElapsed >= shaderSwitchTime && _phaseElapsed < 0.56f)
                 {
-                    flashAlpha = Mathf.Lerp(0.56f, 0f, (_phaseElapsed - shaderSwitchTime) / (0.46f - shaderSwitchTime));
+                    flashAlpha = Mathf.Lerp(0.70f, 0f, (_phaseElapsed - shaderSwitchTime) / (0.56f - shaderSwitchTime));
                 }
 
                 Color c = WarmCreamColor;
@@ -581,17 +782,62 @@ namespace LostInFolds.Dungeon
                 ApplyCutsceneShaderState(false);
             }
 
+            // Shielding eyes briefly with right FPP hand during daylight flash, then lowering it
+            if (_phaseElapsed < 0.52f && _rightArmPivot != null)
+            {
+                float shield = Mathf.Sin((_phaseElapsed / 0.52f) * Mathf.PI);
+                _rightArmPivot.localPosition = Vector3.Lerp(new Vector3(0.24f, -0.34f, 0.36f), new Vector3(0.14f, 0.06f, 0.34f), shield);
+                _rightArmPivot.localRotation = Quaternion.Euler(Mathf.Lerp(-12f, 26f, shield), -32f, 38f * shield);
+            }
+            else if (_fppHandsRoot != null && _fppHandsRoot.activeSelf)
+            {
+                SetFppHandsActive(false);
+            }
+
+            if (_phaseElapsed >= 0.42f && _phaseElapsed < 2.15f)
+            {
+                float fadeIn = Mathf.Clamp01((_phaseElapsed - 0.42f) / 0.30f);
+                float fadeOut = 1f - Mathf.Clamp01((_phaseElapsed - 1.65f) / 0.50f);
+                SetSubtitle("Silau sekali... dunia macam apa di luar sini?", fadeIn * fadeOut);
+            }
+            else if (_phaseElapsed >= 2.15f)
+            {
+                SetSubtitle(string.Empty, 0f);
+            }
+
             // Fade cabin alarm & spark audio smoothly as Kimi exits into open air
-            float audioFade = 1f - Mathf.Clamp01(_phaseElapsed / 1.45f);
+            float audioFade = 1f - Mathf.Clamp01(_phaseElapsed / 1.65f);
             if (_fireSparkSource != null) _fireSparkSource.volume = 0.42f * audioFade;
             if (_airLeakSource != null) _airLeakSource.volume = 0.35f * audioFade;
 
+            // Choreography: stumble out of cockpit -> brief balance recovery pause -> composed normal walk
             Vector3 flatTarget = new Vector3(meadowPlayerStop.x, player.transform.position.y, meadowPlayerStop.z);
             Vector3 delta = flatTarget - player.transform.position;
             delta.y = 0f;
-            if (_phaseElapsed < stepDuration && delta.sqrMagnitude > 0.04f)
+            if (_phaseElapsed < stumbleEnd && delta.sqrMagnitude > 0.04f)
             {
-                player.SetScriptedWorldMove(delta.normalized, true);
+                if (!_exitFootstep1Played && _phaseElapsed > 0.14f)
+                {
+                    _exitFootstep1Played = true;
+                    PlayOneShot(footstepClip, 0.58f);
+                }
+                if (!_exitFootstep2Played && _phaseElapsed > 0.58f)
+                {
+                    _exitFootstep2Played = true;
+                    PlayOneShot(footstepClip, 0.45f);
+                }
+
+                float weave = Mathf.Sin(_phaseElapsed * 8.5f) * 0.42f;
+                Vector3 stumbleDir = (delta.normalized + new Vector3(0f, 0f, weave)).normalized;
+                player.SetScriptedWorldMove(stumbleDir, false);
+            }
+            else if (_phaseElapsed < recoverPauseEnd)
+            {
+                player.ClearScriptedMove();
+            }
+            else if (_phaseElapsed < walkEnd && delta.sqrMagnitude > 0.04f)
+            {
+                player.SetScriptedWorldMove(delta.normalized, false);
             }
             else
             {
@@ -605,10 +851,13 @@ namespace LostInFolds.Dungeon
 
             if (_phaseElapsed < pullbackStart)
             {
-                Vector3 eyePos = player.transform.position + new Vector3(0.05f, 1.38f, 0f);
-                Vector3 lookMeadow = player.transform.position + new Vector3(6.5f, 0.72f, -0.35f);
-                SetVcamPose(vcamStepOut, eyePos, Quaternion.LookRotation((lookMeadow - eyePos).normalized, Vector3.up), 66f);
-                if (stepOutNoise != null) stepOutNoise.AmplitudeGain = 0.32f;
+                float stumbleRoll = Mathf.Sin(_phaseElapsed * 7.8f) * 5.2f * (1f - _phaseElapsed / pullbackStart);
+                float stumbleBob = Mathf.Sin(_phaseElapsed * 11f) * 0.055f;
+                Vector3 eyePos = player.transform.position + new Vector3(0.05f, 1.32f + stumbleBob, Mathf.Sin(_phaseElapsed * 7.5f) * 0.06f);
+                Vector3 lookMeadow = player.transform.position + new Vector3(6.5f, 0.68f, -0.35f);
+                Quaternion rot = Quaternion.LookRotation((lookMeadow - eyePos).normalized, Vector3.up) * Quaternion.Euler(0f, 0f, stumbleRoll);
+                SetVcamPose(vcamStepOut, eyePos, rot, 67f);
+                if (stepOutNoise != null) stepOutNoise.AmplitudeGain = 0.65f;
                 return;
             }
 
@@ -623,11 +872,6 @@ namespace LostInFolds.Dungeon
             float p = Mathf.Clamp01((_phaseElapsed - pullbackStart) / pullbackDuration);
             float smooth = p * p * (3f - 2f * p);
 
-            if (p >= 0.14f)
-            {
-                SetKimiVisible(true);
-            }
-
             // Quadratic Bezier sweeps East & South through open meadow so camera never clips or faces the carriage wall
             Vector3 p0 = _pullbackStartPos;
             Vector3 p1 = player.transform.position + new Vector3(11.5f, 4.2f, -5.2f);
@@ -635,9 +879,15 @@ namespace LostInFolds.Dungeon
             float inv = 1f - smooth;
             Vector3 camPos = (inv * inv) * p0 + (2f * inv * smooth) * p1 + (smooth * smooth) * p2;
 
+            float camToKimiSq = (camPos - (player.transform.position + Vector3.up * 1.1f)).sqrMagnitude;
+            if (p >= 0.22f && (camPos.x - player.transform.position.x) > 2.4f && camToKimiSq > 7.5f)
+            {
+                SetKimiVisible(true);
+            }
+
             Quaternion camRot;
             Vector3 kimiFocus = player.transform.position + new Vector3(0f, 0.85f, 0f);
-            const float lookSwingEnd = 0.38f;
+            const float lookSwingEnd = 0.36f;
             if (p < lookSwingEnd)
             {
                 float lt = Mathf.SmoothStep(0f, 1f, p / lookSwingEnd);
@@ -654,10 +904,10 @@ namespace LostInFolds.Dungeon
                 camRot = Quaternion.Slerp(lookKimi, _gameplayCamRot, alignT);
             }
 
-            SetVcamPose(vcamStepOut, camPos, camRot, Mathf.Lerp(66f, _gameplayFov, smooth));
+            SetVcamPose(vcamStepOut, camPos, camRot, Mathf.Lerp(67f, _gameplayFov, smooth));
             if (stepOutNoise != null)
             {
-                stepOutNoise.AmplitudeGain = Mathf.Lerp(0.32f, 0f, smooth);
+                stepOutNoise.AmplitudeGain = Mathf.Lerp(0.55f, 0f, smooth);
             }
 
             if (p >= 1f)
@@ -666,19 +916,70 @@ namespace LostInFolds.Dungeon
             }
         }
 
-        private void UpdateCabinLighting(float t)
+        private void UpdateCabinLighting(float t, float dt)
         {
+            _fireFlashBoost = Mathf.Max(0f, _fireFlashBoost - dt * 5.2f);
             if (cabinEmergencyLight != null)
             {
                 float pulse = 0.5f + 0.5f * Mathf.Sin(t * 8.5f);
-                cabinEmergencyLight.intensity = _baseEmergencyIntensity * Mathf.Lerp(0.20f, 1.35f, pulse);
+                cabinEmergencyLight.intensity = _baseEmergencyIntensity * Mathf.Lerp(0.20f, 1.45f, pulse);
             }
 
             if (cockpitFireLight != null)
             {
                 float flicker = Mathf.PerlinNoise(t * 15f, 2.7f);
-                cockpitFireLight.intensity = _baseFireIntensity * Mathf.Lerp(0.55f, 1.30f, flicker);
+                cockpitFireLight.intensity = _baseFireIntensity * (Mathf.Lerp(0.55f, 1.35f, flicker) + _fireFlashBoost);
             }
+        }
+
+        private void SetupRuntimeVolumeOverrides()
+        {
+            if (cutscenePostProcessVolume == null || cutscenePostProcessVolume.sharedProfile == null)
+            {
+                return;
+            }
+
+            if (_runtimeVolumeProfile == null)
+            {
+                _runtimeVolumeProfile = Instantiate(cutscenePostProcessVolume.sharedProfile);
+                cutscenePostProcessVolume.profile = _runtimeVolumeProfile;
+            }
+
+            if (!_runtimeVolumeProfile.TryGet(out _volVignette))
+            {
+                _volVignette = _runtimeVolumeProfile.Add<Vignette>(true);
+            }
+            if (!_runtimeVolumeProfile.TryGet(out _volChromatic))
+            {
+                _volChromatic = _runtimeVolumeProfile.Add<ChromaticAberration>(true);
+            }
+            if (!_runtimeVolumeProfile.TryGet(out _volDistortion))
+            {
+                _volDistortion = _runtimeVolumeProfile.Add<LensDistortion>(true);
+            }
+        }
+
+        private void UpdateTraumaPostProcess(float dt)
+        {
+            _caSpike = Mathf.Max(0f, _caSpike - dt * 2.2f);
+            if (_shaderRestoredForMeadow || _runtimeVolumeProfile == null)
+            {
+                return;
+            }
+
+            float baseVignette = _phase == IntroPhase.UnconsciousBlackout
+                ? Mathf.Lerp(0.68f, 0.42f, Mathf.Clamp01(_phaseElapsed / 3.8f)) + Mathf.Sin(_totalElapsed * 5.2f) * 0.04f
+                : Mathf.Lerp(0.42f, 0.24f, Mathf.Clamp01((_totalElapsed - 3.8f) / 4.5f));
+            float baseCa = _phase == IntroPhase.UnconsciousBlackout
+                ? Mathf.Lerp(0.86f, 0.28f, Mathf.Clamp01(_phaseElapsed / 3.8f))
+                : 0.12f;
+            float dist = _phase == IntroPhase.UnconsciousBlackout
+                ? Mathf.Lerp(-0.26f, -0.04f, Mathf.Clamp01(_phaseElapsed / 3.8f))
+                : 0f;
+
+            if (_volVignette != null) _volVignette.intensity.Override(Mathf.Clamp01(baseVignette));
+            if (_volChromatic != null) _volChromatic.intensity.Override(Mathf.Clamp01(baseCa + _caSpike));
+            if (_volDistortion != null) _volDistortion.intensity.Override(dist);
         }
 
         private void SetDoorState(float openProgress, float rattleDeg)
@@ -832,7 +1133,36 @@ namespace LostInFolds.Dungeon
                 _uiCanvas = null;
             }
 
+            CleanupRuntimeResources();
             enabled = false;
+        }
+
+        private void CleanupRuntimeResources()
+        {
+            if (_runtimeVolumeProfile != null)
+            {
+                Destroy(_runtimeVolumeProfile);
+                _runtimeVolumeProfile = null;
+            }
+            if (_proceduralRingClip != null)
+            {
+                Destroy(_proceduralRingClip);
+                _proceduralRingClip = null;
+            }
+            if (_proceduralHeartClip != null)
+            {
+                Destroy(_proceduralHeartClip);
+                _proceduralHeartClip = null;
+            }
+            for (int i = 0; i < _audioChannelObjects.Count; i++)
+            {
+                if (_audioChannelObjects[i] != null)
+                {
+                    Destroy(_audioChannelObjects[i]);
+                }
+            }
+            _audioChannelObjects.Clear();
+            _lowPassFilters.Clear();
         }
 
         private void CacheKimiRenderers()
@@ -868,6 +1198,29 @@ namespace LostInFolds.Dungeon
             {
                 _fppHandsRoot.SetActive(active);
             }
+            if (_leftArmPivot != null) _leftArmPivot.gameObject.SetActive(active);
+            if (_rightArmPivot != null) _rightArmPivot.gameObject.SetActive(active);
+        }
+
+        private void SetLeftBraceHandOnly(bool active)
+        {
+            if (_fppHandsRoot != null) _fppHandsRoot.SetActive(active);
+            if (_leftArmPivot != null) _leftArmPivot.gameObject.SetActive(active);
+            if (_rightArmPivot != null) _rightArmPivot.gameObject.SetActive(false);
+        }
+
+        private void SetRightShieldHandOnly(bool active)
+        {
+            if (_fppHandsRoot != null) _fppHandsRoot.SetActive(active);
+            if (_leftArmPivot != null) _leftArmPivot.gameObject.SetActive(false);
+            if (_rightArmPivot != null) _rightArmPivot.gameObject.SetActive(active);
+        }
+
+        private void SetSubtitle(string text, float alpha)
+        {
+            if (_subtitleText == null || _subtitleGroup == null) return;
+            _subtitleText.text = text;
+            _subtitleGroup.alpha = Mathf.Clamp01(alpha);
         }
 
         private void UpdatePromptText()
@@ -934,6 +1287,30 @@ namespace LostInFolds.Dungeon
             _promptGroup = promptGo.AddComponent<CanvasGroup>();
             _promptGroup.alpha = 0f;
             UpdatePromptText();
+
+            // Minimalist PrologCutscene-style subtitle text
+            var subGo = new GameObject("DramaticSubtitle");
+            subGo.transform.SetParent(canvasGo.transform, false);
+            var srt = subGo.AddComponent<RectTransform>();
+            srt.anchorMin = new Vector2(0.5f, 0f);
+            srt.anchorMax = new Vector2(0.5f, 0f);
+            srt.pivot = new Vector2(0.5f, 0.5f);
+            srt.anchoredPosition = new Vector2(0f, 64f);
+            srt.sizeDelta = new Vector2(1420f, 84f);
+
+            _subtitleText = subGo.AddComponent<Text>();
+            _subtitleText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _subtitleText.fontSize = 33;
+            _subtitleText.alignment = TextAnchor.MiddleCenter;
+            _subtitleText.color = WarmCreamColor;
+            _subtitleText.raycastTarget = false;
+
+            var subOutline = subGo.AddComponent<Outline>();
+            subOutline.effectColor = new Color(0.04f, 0.05f, 0.08f, 0.94f);
+            subOutline.effectDistance = new Vector2(2f, -2f);
+
+            _subtitleGroup = subGo.AddComponent<CanvasGroup>();
+            _subtitleGroup.alpha = 0f;
         }
 
         private void BuildFppHands()
