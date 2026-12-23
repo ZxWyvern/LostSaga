@@ -35,6 +35,14 @@ namespace LostInFolds.Core
         [Header("Tier A Flow")]
         [SerializeField, Min(1)] private int closingStoryVillagerTarget = 1;
 
+        public static bool StartInVillageOnLoad { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            StartInVillageOnLoad = false;
+        }
+
         private bool _closingStoryShown;
         private bool _isResolvingRun;
 
@@ -68,6 +76,13 @@ namespace LostInFolds.Core
 
         private void Start()
         {
+            if (StartInVillageOnLoad)
+            {
+                StartInVillageOnLoad = false;
+                EnterVillage();
+                return;
+            }
+
             EnterMainMenu();
         }
 

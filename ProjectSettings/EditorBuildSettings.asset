@@ -8,6 +8,12 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/Scenes/PrologCutscene.unity
+    guid: 4a90e21e9ea83fd41bc933a82c938f9e
+  - enabled: 1
+    path: Assets/Scenes/MvpVerticalSlice.unity
+    guid: a5336e330df30f44ab6d70390c39e982
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_DeepSpaceSkybox
+  m_Shader: {fileID: 4800000, guid: 4881d6b1e9ad4d348a3c9e470780e420, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _BandWidth: 2.9
+    - _DriftSpeed: 0.002
+    - _DustLaneStrength: 0.78
+    - _NebulaContrast: 2.65
+    - _NebulaIntensity: 1.65
+    - _NebulaScale: 2
+    - _StarDensityHero: 14
+    - _StarDensityMedium: 42
+    - _StarDensitySmall: 94
+    - _StarIntensity: 2.85
+    - _TwinkleAmount: 0.35
+    - _TwinkleSpeed: 1.6
+    m_Colors:
+    - _BandDirection: {r: 0.45, g: 0.85, b: 0.28, a: 0}
+    - _CoolStarColor: {r: 0.7, g: 0.9, b: 1, a: 1}
+    - _HorizonGlowColor: {r: 0.025, g: 0.065, b: 0.18, a: 1}
+    - _NebulaPrimaryColor: {r: 0.1, g: 0.48, b: 0.78, a: 1}
+    - _NebulaSecondaryColor: {r: 0.36, g: 0.13, b: 0.56, a: 1}
+    - _VoidColor: {r: 0.004, g: 0.007, b: 0.018, a: 1}
+    - _WarmStarColor: {r: 1, g: 0.85, b: 0.66, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
