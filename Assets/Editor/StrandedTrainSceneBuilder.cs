@@ -5,6 +5,7 @@ using LostInFolds.Player;
 using LostInFolds.UI;
 using Unity.Cinemachine;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -71,6 +72,8 @@ namespace LostInFolds.Editor
         private const string MildNoisePath = "Packages/com.unity.cinemachine/Presets/Noise/Handheld_normal_mild.asset";
         private const string StrongNoisePath = "Packages/com.unity.cinemachine/Presets/Noise/Handheld_normal_strong.asset";
         private const string ShakeNoisePath = "Packages/com.unity.cinemachine/Presets/Noise/6D Shake.asset";
+        private const string Ual1FbxPath = "Assets/Art/Animation/Universal Animation Library[Standard]/Universal Animation Library[Standard]/Unity/UAL1_Standard.fbx";
+        private const string IntroKimiControllerPath = "Assets/Animations/StrandedIntroKimi.controller";
 
         private struct MaterialPalette
         {
@@ -128,21 +131,27 @@ namespace LostInFolds.Editor
             StripForeignCamerasAndListeners(car2);
 
             RestoreEditCameraState();
+            AnimatorController introController = BuildOrLoadIntroAnimatorController();
             BuildCinemachineAndVolumeRig(
                 out CinemachineBrain brain,
                 out CinemachineCamera vcamBlackout,
                 out CinemachineBasicMultiChannelPerlin blackoutNoise,
-                out CinemachineCamera vcamStandDoor,
-                out CinemachineBasicMultiChannelPerlin standDoorNoise,
-                out CinemachineCamera vcamStepOut,
-                out CinemachineBasicMultiChannelPerlin stepOutNoise,
+                out CinemachineCamera vcamCabin3rd,
+                out CinemachineBasicMultiChannelPerlin cabin3rdNoise,
+                out CinemachineCamera vcamFppAction,
+                out CinemachineBasicMultiChannelPerlin fppActionNoise,
+                out CinemachineCamera vcamOutsideCollapse,
+                out CinemachineBasicMultiChannelPerlin collapseNoise,
+                out CinemachineCamera vcamLookPullback,
+                out CinemachineBasicMultiChannelPerlin lookPullbackNoise,
                 out Volume cutsceneVolume,
                 out int prologRendererIndex);
 
             WireIntroController(
-                car1, jammedDoor, consoleLook, cabinLight, fireLight, pal.HullArmor,
-                brain, vcamBlackout, blackoutNoise, vcamStandDoor, standDoorNoise, vcamStepOut, stepOutNoise,
-                cutsceneVolume, prologRendererIndex);
+                car1, jammedDoor, consoleLook, cabinLight, fireLight, pal.HullArmor, introController,
+                brain, vcamBlackout, blackoutNoise, vcamCabin3rd, cabin3rdNoise,
+                vcamFppAction, fppActionNoise, vcamOutsideCollapse, collapseNoise,
+                vcamLookPullback, lookPullbackNoise, cutsceneVolume, prologRendererIndex);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, PrototypeScenePath);
@@ -873,14 +882,68 @@ namespace LostInFolds.Editor
             cam.enabled = true;
         }
 
+        private static AnimatorController BuildOrLoadIntroAnimatorController()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Animations"))
+            {
+                AssetDatabase.CreateFolder("Assets", "Animations");
+            }
+
+            if (System.IO.File.Exists(IntroKimiControllerPath))
+            {
+                AssetDatabase.DeleteAsset(IntroKimiControllerPath);
+            }
+
+            var controller = AnimatorController.CreateAnimatorControllerAtPath(IntroKimiControllerPath);
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+
+            void AddClipState(string stateName, string clipName, bool isDefault = false)
+            {
+                AnimationClip clip = LoadUalClip(clipName);
+                AnimatorState st = sm.AddState(stateName);
+                st.motion = clip;
+                if (isDefault) sm.defaultState = st;
+            }
+
+            AddClipState("Idle", "Armature|Idle_Loop", true);
+            AddClipState("Walk", "Armature|Walk_Loop");
+            AddClipState("KneelFloor", "Armature|Fixing_Kneeling");
+            AddClipState("CollapseFall", "Armature|Death01");
+            AddClipState("CrouchRecover", "Armature|Crouch_Idle_Loop");
+            AddClipState("PushDoor", "Armature|Push_Loop");
+            AddClipState("HitFlinch", "Armature|Hit_Head");
+
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssets();
+            return controller;
+        }
+
+        private static AnimationClip LoadUalClip(string clipName)
+        {
+            foreach (Object obj in AssetDatabase.LoadAllAssetsAtPath(Ual1FbxPath))
+            {
+                if (obj is AnimationClip clip && clip.name == clipName)
+                {
+                    return clip;
+                }
+            }
+
+            Debug.LogWarning($"UAL1 clip '{clipName}' not found at {Ual1FbxPath}");
+            return null;
+        }
+
         private static void BuildCinemachineAndVolumeRig(
             out CinemachineBrain brain,
             out CinemachineCamera vcamBlackout,
             out CinemachineBasicMultiChannelPerlin blackoutNoise,
-            out CinemachineCamera vcamStandDoor,
-            out CinemachineBasicMultiChannelPerlin standDoorNoise,
-            out CinemachineCamera vcamStepOut,
-            out CinemachineBasicMultiChannelPerlin stepOutNoise,
+            out CinemachineCamera vcamCabin3rd,
+            out CinemachineBasicMultiChannelPerlin cabin3rdNoise,
+            out CinemachineCamera vcamFppAction,
+            out CinemachineBasicMultiChannelPerlin fppActionNoise,
+            out CinemachineCamera vcamOutsideCollapse,
+            out CinemachineBasicMultiChannelPerlin collapseNoise,
+            out CinemachineCamera vcamLookPullback,
+            out CinemachineBasicMultiChannelPerlin lookPullbackNoise,
             out Volume cutsceneVolume,
             out int prologRendererIndex)
         {
@@ -903,9 +966,11 @@ namespace LostInFolds.Editor
             var strongNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(StrongNoisePath);
             var shakeNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(ShakeNoisePath);
 
-            vcamBlackout = CreateIntroVcam(rigRoot, "VCam_Intro_Blackout", 20, 66f, mildNoise, 0.85f, out blackoutNoise);
-            vcamStandDoor = CreateIntroVcam(rigRoot, "VCam_Intro_StandAndDoor", 10, 64f, shakeNoise ?? strongNoise, 1.85f, out standDoorNoise);
-            vcamStepOut = CreateIntroVcam(rigRoot, "VCam_Intro_StepOutPullback", 10, 66f, mildNoise, 0.90f, out stepOutNoise);
+            vcamBlackout = CreateIntroVcam(rigRoot, "VCam_Intro_FppBlackout", 30, 70f, shakeNoise ?? mildNoise, 1.35f, out blackoutNoise);
+            vcamCabin3rd = CreateIntroVcam(rigRoot, "VCam_Intro_Cabin3rdPerson", 10, 50f, mildNoise, 0.85f, out cabin3rdNoise);
+            vcamFppAction = CreateIntroVcam(rigRoot, "VCam_Intro_FppAction", 10, 65f, shakeNoise ?? strongNoise, 1.85f, out fppActionNoise);
+            vcamOutsideCollapse = CreateIntroVcam(rigRoot, "VCam_Intro_OutsideCollapse", 10, 46f, strongNoise, 1.15f, out collapseNoise);
+            vcamLookPullback = CreateIntroVcam(rigRoot, "VCam_Intro_LookAroundPullback", 10, 42f, mildNoise, 0.80f, out lookPullbackNoise);
 
             GameObject oldVol = GameObject.Find("StrandedCutsceneVolume");
             if (oldVol != null)
@@ -982,13 +1047,18 @@ namespace LostInFolds.Editor
             Light cabinLight,
             Light fireLight,
             Material accentMat,
+            AnimatorController introController,
             CinemachineBrain brain,
             CinemachineCamera vcamBlackout,
             CinemachineBasicMultiChannelPerlin blackoutNoise,
-            CinemachineCamera vcamStandDoor,
-            CinemachineBasicMultiChannelPerlin standDoorNoise,
-            CinemachineCamera vcamStepOut,
-            CinemachineBasicMultiChannelPerlin stepOutNoise,
+            CinemachineCamera vcamCabin3rd,
+            CinemachineBasicMultiChannelPerlin cabin3rdNoise,
+            CinemachineCamera vcamFppAction,
+            CinemachineBasicMultiChannelPerlin fppActionNoise,
+            CinemachineCamera vcamOutsideCollapse,
+            CinemachineBasicMultiChannelPerlin collapseNoise,
+            CinemachineCamera vcamLookPullback,
+            CinemachineBasicMultiChannelPerlin lookPullbackNoise,
             Volume cutsceneVolume,
             int prologRendererIndex)
         {
@@ -1004,16 +1074,23 @@ namespace LostInFolds.Editor
             if (player != null)
             {
                 so.FindProperty("inputReader").objectReferenceValue = player.GetComponent<PlayerInputReader>();
+                so.FindProperty("kimiAnimator").objectReferenceValue = player.GetComponentInChildren<Animator>(true);
+                so.FindProperty("kimiAnimatorView").objectReferenceValue = player.GetComponentInChildren<KimiAnimatorView>(true);
             }
+            so.FindProperty("introAnimatorController").objectReferenceValue = introController;
             so.FindProperty("mainCamera").objectReferenceValue = cam;
             so.FindProperty("followCamera").objectReferenceValue = cam != null ? cam.GetComponent<FollowCameraController>() : null;
             so.FindProperty("cinemachineBrain").objectReferenceValue = brain;
             so.FindProperty("vcamBlackout").objectReferenceValue = vcamBlackout;
-            so.FindProperty("vcamStandAndDoor").objectReferenceValue = vcamStandDoor;
-            so.FindProperty("vcamStepOut").objectReferenceValue = vcamStepOut;
+            so.FindProperty("vcamCabin3rdPerson").objectReferenceValue = vcamCabin3rd;
+            so.FindProperty("vcamFppAction").objectReferenceValue = vcamFppAction;
+            so.FindProperty("vcamOutsideCollapse").objectReferenceValue = vcamOutsideCollapse;
+            so.FindProperty("vcamLookAroundPullback").objectReferenceValue = vcamLookPullback;
             so.FindProperty("blackoutNoise").objectReferenceValue = blackoutNoise;
-            so.FindProperty("standDoorNoise").objectReferenceValue = standDoorNoise;
-            so.FindProperty("stepOutNoise").objectReferenceValue = stepOutNoise;
+            so.FindProperty("cabin3rdNoise").objectReferenceValue = cabin3rdNoise;
+            so.FindProperty("fppActionNoise").objectReferenceValue = fppActionNoise;
+            so.FindProperty("collapseNoise").objectReferenceValue = collapseNoise;
+            so.FindProperty("lookPullbackNoise").objectReferenceValue = lookPullbackNoise;
             so.FindProperty("cutscenePostProcessVolume").objectReferenceValue = cutsceneVolume;
             so.FindProperty("cutsceneRendererIndex").intValue = prologRendererIndex;
             so.FindProperty("gameplayRendererIndex").intValue = 0;
