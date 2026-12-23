@@ -53,6 +53,8 @@ namespace LostInFolds.Player
         public bool IsInvulnerable => _iFrameTimeRemaining > 0f;
         public Vector3 AimDirection => _aimDirection;
         public Vector3 DodgeDirection => _dodgeDirection;
+        /// <summary>World direction the player is pressing, even while a wall stops the movement.</summary>
+        public Vector3 InputDirection => _inputReader != null ? ToWorldDirection(_inputReader.MoveInput) : Vector3.zero;
         /// <summary>Whether the latest movement input was a run. Kept while braking after the input is released.</summary>
         public bool IsRunning { get; private set; }
         /// <summary>Real velocity of the last move. Unlike CharacterController.velocity it clears on reset and disable.</summary>

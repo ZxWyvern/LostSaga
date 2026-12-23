@@ -18,6 +18,9 @@ namespace LostInFolds.Player
         private static readonly int PlayDirectionId = Animator.StringToHash("PlayDirection");
         private static readonly int LocomotionStateId = Animator.StringToHash("Locomotion");
         private static readonly int RollStateId = Animator.StringToHash("Roll");
+        private static readonly int ClimbStateId = Animator.StringToHash("Climb");
+        private static readonly int JumpStateId = Animator.StringToHash("Jump");
+        private static readonly int LandStateId = Animator.StringToHash("Land");
 
         [SerializeField] private PlayerController _playerController;
         [SerializeField] private GameTuningConfig _tuningConfig;
@@ -110,6 +113,10 @@ namespace LostInFolds.Player
         private bool _isShowingRoll;
         private bool _wasDodging;
         private HeldPose _held;
+        private KimiAction _action;
+        private float _actionTime;
+        private float _actionYaw;
+        private bool _isShowingAction;
 
         private void Awake()
         {
@@ -147,6 +154,8 @@ namespace LostInFolds.Player
             _lastVelocity = _lean = _leanVelocity = Vector3.zero;
             _isRolling = _isShowingRoll = _wasDodging = _wasMoving = false;
             _rollExitRemaining = _stepSecondsPlayed = _tunedSpeed = 0f;
+            _action = KimiAction.None;
+            _isShowingAction = false;
             _rootMotion?.Reset();
             _stepper?.Reset(_legYaw);
             _facing.Reset();
@@ -164,6 +173,19 @@ namespace LostInFolds.Player
             {
                 _playerController.SetRootMotion(null);
             }
+        }
+
+        /// <summary>Shows one moment of a scripted move. Call every frame while the move runs.</summary>
+        public void ShowAction(KimiAction action, float normalizedTime, float yaw)
+        {
+            _action = action;
+            _actionTime = normalizedTime;
+            _actionYaw = yaw;
+        }
+
+        public void ClearAction()
+        {
+            _action = KimiAction.None;
         }
 
         private void OnAnimatorMove()
@@ -198,7 +220,7 @@ namespace LostInFolds.Player
             UpdateFacing(velocity, isMoving, isPosedByPageTurn, dt);
             UpdateLean(velocity, dt);
 
-            _rollExitRemaining = _isRolling || _isShowingRoll
+            _rollExitRemaining = _isRolling || _isShowingRoll || _isShowingAction || _action != KimiAction.None
                 ? RollExitBlendSeconds
                 : Mathf.Max(0f, _rollExitRemaining - dt);
             // The roll has its own fixed distance; the walk clip takes over again once it is fully blended in.
@@ -207,13 +229,14 @@ namespace LostInFolds.Player
             // Starting and stopping shows a new pose at once, so the controls stay direct.
             bool changedGait = isMoving != _wasMoving;
             _wasMoving = isMoving;
-            float step = _clock.Tick(dt, isMoving || _isRolling ? _movingPosesPerSecond : _idlePosesPerSecond, changedGait);
+            float step = _clock.Tick(dt, isMoving || _isRolling || _action != KimiAction.None ? _movingPosesPerSecond : _idlePosesPerSecond, changedGait);
             // The Animator evaluates after Update: play all held time at once, then freeze until the next step.
             _animator.speed = step / dt;
             if (step > 0f)
             {
                 HoldCurrentPose();
                 ShowRollPose();
+                ShowActionPose();
                 // The controller already ramps the speed; smoothing it again would only delay the root motion.
                 _animator.SetFloat(SpeedId, isMoving ? ToBlend(speed) : 0f);
                 _tunedSpeed = isMoving ? speed : 0f;
@@ -365,6 +388,26 @@ namespace LostInFolds.Player
             _isShowingRoll = _isRolling;
         }
 
+        /// <summary>Like the roll, action states have speed 0 and the shown moment is picked here.</summary>
+        private void ShowActionPose()
+        {
+            if (_action != KimiAction.None)
+            {
+                _animator.Play(GetStateId(_action), 0, _actionTime);
+            }
+            else if (_isShowingAction)
+            {
+                _animator.CrossFadeInFixedTime(LocomotionStateId, RollExitBlendSeconds);
+            }
+
+            _isShowingAction = _action != KimiAction.None;
+        }
+
+        private static int GetStateId(KimiAction action)
+        {
+            return action == KimiAction.Climb ? ClimbStateId : action == KimiAction.Jump ? JumpStateId : LandStateId;
+        }
+
         /// <summary>Leans the whole cut-out from the feet: a little while moving, more while changing speed.</summary>
         private void UpdateLean(Vector3 velocity, float dt)
         {
@@ -386,7 +429,16 @@ namespace LostInFolds.Player
         /// <summary>Turns the hips and returns the yaw the upper body should look at.</summary>
         private float UpdateLegs(Vector3 velocity, bool isMoving, float aimYaw, float dt)
         {
-            _stepWeight = Mathf.MoveTowards(_stepWeight, isMoving || _isRolling ? 0f : 1f, dt / StepBlendSeconds);
+            bool isActing = _action != KimiAction.None;
+            _stepWeight = Mathf.MoveTowards(_stepWeight, isMoving || _isRolling || isActing ? 0f : 1f, dt / StepBlendSeconds);
+
+            if (isActing)
+            {
+                _legYaw = Mathf.SmoothDampAngle(
+                    _legYaw, _actionYaw, ref _legYawVelocity, RollTurnSmoothSeconds, Mathf.Infinity, dt);
+                _stepper.Reset(_legYaw);
+                return _legYaw;
+            }
 
             if (_isRolling)
             {
