@@ -26,6 +26,8 @@ float _PaperCutEdge;
 float _PaperFold;
 float _PaperLayerShade;
 float _PaperSheetGap;
+float _PaperShadow;
+float _PaperMatte;
 float4 _PaperColor;
 
 // Godot's ambient (default clear colour x 2.0 background energy) and its small sky reflection.
@@ -123,6 +125,13 @@ float PaperHash(float2 p)
     p = frac(p * float2(0.1031, 0.1030) + 0.37);
     p += dot(p, p.yx + 33.33);
     return frac((p.x + p.y) * p.x);
+}
+
+// Coloured craft paper is less glossy and a little chalkier than paint.
+float3 ToCraftPaper(float3 color)
+{
+    float luminance = dot(color, float3(0.2126, 0.7152, 0.0722));
+    return lerp(color, luminance * _PaperColor.rgb * 1.25 + 0.012, _PaperMatte) * 1.12;
 }
 
 // Blocky speckle plus short fibres, from -1 to 1. Stays pinned to the surface it is given.

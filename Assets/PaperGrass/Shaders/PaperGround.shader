@@ -77,7 +77,7 @@ Shader "PaperGrass/Ground"
 
                 float amount = GetDiffuseAmount(normalize(input.normalWS), input.positionWS, _Wrap, _Steepness, false);
                 float3 color = GodotLitColor(albedo, ToonStep(amount, _Cuts));
-                float3 paper = color * (1.0 - _PaperLayerShade * 0.5) * (1.0 + PaperGrainNoise(patch * 60.0) * _PaperGrain);
+                float3 paper = ToCraftPaper(color) * (1.0 - _PaperLayerShade * 0.5) * (1.0 + PaperGrainNoise(patch * 60.0) * _PaperGrain);
 
                 // Soaks into the paper like watercolour: paper fibres show up first.
                 float edgeNoise = SAMPLE_NOISE(_Albedo3Noise, patch * _Albedo3Scale * 3.0);

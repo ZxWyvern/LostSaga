@@ -49,7 +49,7 @@ namespace PaperGrass
             {
                 name = "Grass Field",
                 hideFlags = HideFlags.HideAndDontSave,
-                indexFormat = IndexFormat.UInt32
+                indexFormat = count * 4 > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16
             };
             mesh.vertices = vertices;
             mesh.SetUVs(0, corners);

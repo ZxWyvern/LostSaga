@@ -22,6 +22,8 @@ namespace PaperGrass
         [SerializeField, Range(0f, 0.05f)] private float _brightAccents = 0.004f;
         [SerializeField, Range(0f, 0.05f)] private float _darkAccents = 0.004f;
         [SerializeField] private int _seed = 1;
+        [Tooltip("Local direction towards the camera. Far blades are drawn first, so paper shadows and soft borders layer correctly. Zero = unsorted.")]
+        [SerializeField] private Vector3 _towardsCamera = Vector3.zero;
 
         [Header("Soft Border")]
         [Tooltip("Width in metres over which grass turns into paper, at the -x, +x, -z and +z side. 0 = hard edge.")]
@@ -59,6 +61,18 @@ namespace PaperGrass
             else
             {
                 Scatter(out origins, out accents);
+            }
+
+            if (_towardsCamera != Vector3.zero)
+            {
+                var distances = new float[origins.Length];
+                for (int i = 0; i < origins.Length; i++)
+                {
+                    distances[i] = Vector3.Dot(origins[i], _towardsCamera);
+                }
+
+                Array.Sort((float[])distances.Clone(), accents);
+                Array.Sort(distances, origins);
             }
 
             _mesh = GrassMeshBuilder.Build(origins, accents, _bladeSize);

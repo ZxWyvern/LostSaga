@@ -259,7 +259,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 2.8600001, y: 1, z: 2.46}
+  m_LocalScale: {x: 2.8600001, y: 1, z: 2.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 142603165}
@@ -349,7 +349,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 2.8600001, y: 1, z: 2.46}
+  m_LocalScale: {x: 2.8600001, y: 1, z: 2.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1930383203}
@@ -733,8 +733,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: PaperGrass::PaperGrass.GrassEnvironment
   _paperAmount: 1
   _grain: 0.1
-  _cutEdge: 0.8
-  _fold: 0.07
+  _cutEdge: 0.45
+  _bladeShadow: 0.35
+  _matte: 0.16
+  _fold: 0.12
   _layerShade: 0.35
   _sheetGap: 0.12
   _paperColor: {r: 0.96, g: 0.94, b: 0.87, a: 1}
@@ -790,7 +792,7 @@ Transform:
   m_GameObject: {fileID: 142603164}
   serializedVersion: 2
   m_LocalRotation: {x: -0.028675063, y: -0, z: -0, w: 0.9995888}
-  m_LocalPosition: {x: 8.95, y: 0.774333, z: 11.627544}
+  m_LocalPosition: {x: 8.95, y: 0.7628679, z: 11.427873}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -811,12 +813,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: PaperGrass::PaperGrass.GrassField
   _layout: {fileID: 0}
   _bladeSize: {x: 0.4, y: 0.6}
-  _area: {x: 28.6, y: 24.6}
+  _area: {x: 28.6, y: 25}
   _density: 12
   _brightAccents: 0.004
   _darkAccents: 0.004
   _seed: 2
-  _edgeFade: {x: 3, y: 3, z: 2, w: 7}
+  _towardsCamera: {x: 1, y: 0, z: 0}
+  _edgeFade: {x: 3, y: 3, z: 0, w: 7}
   _ground: {fileID: 16963715}
 --- !u!23 &142603167
 MeshRenderer:
@@ -1104,7 +1107,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 2.8600001, y: 1, z: 2.46}
+  m_LocalScale: {x: 2.8600001, y: 1, z: 2.51}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1513933554}
@@ -2425,7 +2428,7 @@ Transform:
   m_GameObject: {fileID: 947779011}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 8.95, y: 0.020213127, z: -13.400001}
+  m_LocalPosition: {x: 8.95, y: 0.05021286, z: -13.150001}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -2446,12 +2449,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: PaperGrass::PaperGrass.GrassField
   _layout: {fileID: 0}
   _bladeSize: {x: 0.4, y: 0.6}
-  _area: {x: 28.6, y: 24.6}
+  _area: {x: 28.6, y: 25.1}
   _density: 12
   _brightAccents: 0.004
   _darkAccents: 0.004
   _seed: 3
-  _edgeFade: {x: 3, y: 3, z: 7, w: 2}
+  _towardsCamera: {x: 1, y: 0, z: 0}
+  _edgeFade: {x: 3, y: 3, z: 7, w: 0}
   _ground: {fileID: 1558914368}
 --- !u!23 &947779014
 MeshRenderer:
@@ -2781,7 +2785,7 @@ Transform:
   m_GameObject: {fileID: 1513933553}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 8.95, y: 0.020213127, z: -13.400001}
+  m_LocalPosition: {x: 8.95, y: 0.05021286, z: -13.150001}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -2802,12 +2806,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: PaperGrass::PaperGrass.GrassField
   _layout: {fileID: 0}
   _bladeSize: {x: 0.4, y: 0.6}
-  _area: {x: 28.6, y: 24.6}
+  _area: {x: 28.6, y: 25.1}
   _density: 12
   _brightAccents: 0.004
   _darkAccents: 0.004
   _seed: 1
-  _edgeFade: {x: 3, y: 3, z: 7, w: 2}
+  _towardsCamera: {x: 1, y: 0, z: 0}
+  _edgeFade: {x: 3, y: 3, z: 7, w: 0}
   _ground: {fileID: 221832570}
 --- !u!23 &1513933556
 MeshRenderer:
@@ -2894,7 +2899,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 2.8600001, y: 1, z: 2.46}
+  m_LocalScale: {x: 2.8600001, y: 1, z: 2.51}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 947779012}
@@ -3438,7 +3443,7 @@ Transform:
   m_GameObject: {fileID: 1930383202}
   serializedVersion: 2
   m_LocalRotation: {x: -0.028675063, y: -0, z: -0, w: 0.9995888}
-  m_LocalPosition: {x: 8.95, y: 0.774333, z: 11.627544}
+  m_LocalPosition: {x: 8.95, y: 0.7628679, z: 11.427873}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -3459,12 +3464,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: PaperGrass::PaperGrass.GrassField
   _layout: {fileID: 0}
   _bladeSize: {x: 0.4, y: 0.6}
-  _area: {x: 28.6, y: 24.6}
+  _area: {x: 28.6, y: 25}
   _density: 12
   _brightAccents: 0.004
   _darkAccents: 0.004
   _seed: 4
-  _edgeFade: {x: 3, y: 3, z: 2, w: 7}
+  _towardsCamera: {x: 1, y: 0, z: 0}
+  _edgeFade: {x: 3, y: 3, z: 0, w: 7}
   _ground: {fileID: 40330275}
 --- !u!23 &1930383205
 MeshRenderer:

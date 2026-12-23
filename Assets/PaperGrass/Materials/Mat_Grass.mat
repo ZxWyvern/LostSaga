@@ -25,6 +25,14 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _AccentCutTex1:
+        m_Texture: {fileID: 2800000, guid: 7a407260376147fa805ab44df7a5af39, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _AccentCutTex2:
+        m_Texture: {fileID: 2800000, guid: b2dc6561bdc64935b47fc24c36819912, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _AccentTex1:
         m_Texture: {fileID: 2800000, guid: 40028e749e097ccf1b2d4cecfb1f78b6, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -39,6 +47,10 @@ Material:
         m_Offset: {x: 0, y: 0}
     - _Albedo3Noise:
         m_Texture: {fileID: 2800000, guid: 5fb090a945563df3ea0b18aabaf1c236, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BladeCutTex:
+        m_Texture: {fileID: 2800000, guid: 7a407260376147fa805ab44df7a5af39, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BladeTex:
@@ -68,6 +80,7 @@ Material:
     - _FakePerspective: 0.3
     - _Framerate: 5
     - _GradientSize: 0.255
+    - _Grow: 1
     - _Quantised: 1
     - _RadiusExponent: 0.9
     - _Steepness: 1
@@ -85,6 +98,8 @@ Material:
     - _Albedo1: {r: 0.44313696, g: 0.635294, b: 0, a: 1}
     - _Albedo2: {r: 0.556863, g: 0.6784309, b: 0.21176496, a: 1}
     - _Albedo3: {r: 0.501961, g: 0.654902, b: 0.22352895, a: 1}
+    - _EdgeFade: {r: 0, g: 0, b: 0, a: 0}
+    - _FieldHalfSize: {r: 0, g: 0, b: 0, a: 0}
     - _WindDirection: {r: 1, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -22,16 +22,22 @@ namespace PaperGrass
         private static readonly int PaperFoldId = Shader.PropertyToID("_PaperFold");
         private static readonly int PaperLayerShadeId = Shader.PropertyToID("_PaperLayerShade");
         private static readonly int PaperSheetGapId = Shader.PropertyToID("_PaperSheetGap");
+        private static readonly int PaperShadowId = Shader.PropertyToID("_PaperShadow");
+        private static readonly int PaperMatteId = Shader.PropertyToID("_PaperMatte");
         private static readonly int PaperColorId = Shader.PropertyToID("_PaperColor");
 
         [Header("Paper Look")]
-        [Tooltip("0 = exactly the Godot original, 1 = full paper look.")]
+        [Tooltip("Below 0.5 = exactly the Godot original, above = paper look.")]
         [SerializeField, Range(0f, 1f)] private float _paperAmount = 1f;
         [SerializeField, Range(0f, 0.5f)] private float _grain = 0.1f;
-        [Tooltip("White cut edge where one colour of grass meets another.")]
-        [SerializeField, Range(0f, 1f)] private float _cutEdge = 0.8f;
+        [Tooltip("Pale cut line along the outline of the blades.")]
+        [SerializeField, Range(0f, 1f)] private float _cutEdge = 0.45f;
+        [Tooltip("Shadow that each blade drops on the blades behind it.")]
+        [SerializeField, Range(0f, 1f)] private float _bladeShadow = 0.35f;
+        [Tooltip("0 = colours of the original, 1 = fully faded paper.")]
+        [SerializeField, Range(0f, 1f)] private float _matte = 0.16f;
         [Tooltip("Brightness difference between both halves of a folded blade.")]
-        [SerializeField, Range(0f, 0.4f)] private float _fold = 0.07f;
+        [SerializeField, Range(0f, 0.4f)] private float _fold = 0.12f;
         [Tooltip("Shadow that each paper layer drops on the one behind it.")]
         [SerializeField, Range(0f, 0.6f)] private float _layerShade = 0.35f;
         [Tooltip("Width of the white rim in metres.")]
@@ -96,6 +102,8 @@ namespace PaperGrass
             Shader.SetGlobalFloat(PaperFoldId, _fold);
             Shader.SetGlobalFloat(PaperLayerShadeId, _layerShade);
             Shader.SetGlobalFloat(PaperSheetGapId, _sheetGap);
+            Shader.SetGlobalFloat(PaperShadowId, _bladeShadow);
+            Shader.SetGlobalFloat(PaperMatteId, _matte);
             Shader.SetGlobalColor(PaperColorId, _paperColor.linear);
         }
     }

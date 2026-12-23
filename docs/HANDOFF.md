@@ -34,6 +34,29 @@ Dokumen ini merangkum **status terkini codebase**, sistem yang sudah terimplemen
 - **`Assets/Scripts/Combat/Projectile.cs`:** Mengganti `Physics.SphereCast` tunggal dengan `Physics.SphereCastNonAlloc` (`QueryTriggerInteraction.Ignore`) agar peluru tidak lagi membeku di tempat saat menyentuh collider pemilik (`_owner`) atau *trigger collider*. Menambahkan `RefreshTrailReference()` dan `TrailRenderer.Clear()` untuk kebersihan *object pool*.
 - **`Assets/Prefabs/StapleBolt.prefab` & `Assets/Scripts/Combat/StaplePistol.cs`:** Mengubah mesh peluru dari `Sphere` pipih ke `Cube` ramping (`0.08, 0.05, 0.34`) dan menambahkan `TrailRenderer` ringan (gradasi *Warm Cream* ke *Slate Blue*, `0.075s`).
 
+### PrototypeScene: Kimi, Buku Pop-up & Rumput Kertas (per 23 Des 2026)
+`Assets/Scenes/PrototypeScene.unity` adalah scene kerja untuk karakter, perpindahan halaman, dan tampilan rumput.
+
+1. **Pergerakan & animasi Kimi (`Assets/Scripts/Player/`):**
+   - `PlayerController.cs` + `LocomotionFacing.cs`: jalan (`2,4`) dan lari dengan tahan `Left Shift` (`5`), hanya bila `_enableWalkRun` aktif; ada akselerasi. Badan menghadap kursor, lari tidak pernah diputar mundur.
+   - `KimiAnimatorView.cs`, `SteppedAnimationClock.cs`, `TurnInPlaceStepper.cs`, `ProceduralBone.cs`, `ProceduralLeg.cs`: gerak patah-patah ala kertas, kepala mengikuti kursor, kaki melangkah saat berputar di tempat.
+   - `PaperBackingView.cs` + `PaperCharacter.shader` / `PaperBacking.shader`: siluet kertas putih di belakang Kimi (stencil Ref 1).
+2. **Perpindahan halaman (`Assets/Scripts/Dungeon/`):**
+   - `PageTurnModel.cs` (pure C#), `PageTurnEasing.cs`, `BendingPageSheet.cs`, `BookPageTurnController.cs`: isi halaman terlipat, lembar berbalik, lalu halaman baru dan Kimi muncul *pop-up*. Durasi diatur di `GameTuningConfig`.
+   - Tiap halaman adalah satu root di bawah `Book` (`Page01_BangkaiKereta`, `Page02_TempatBaru_Placeholder`) dan terdaftar di array `pages`. **Pivot root wajib tepat di permukaan kertas**, karena `localScale.y`-nya dianimasikan.
+3. **Rumput kertas (`Assets/PaperGrass/`, assembly `PaperGrass`):**
+   - Port Unity dari *Stylised 3D Pixel Grass* karya Dylearn (Godot), ditambah tampilan guntingan kertas: tepi halus, lipatan daun, bayangan antar helai.
+   - `GrassWorld` (di scene): `GrassEnvironment` (tampilan kertas, awan) dan `GrassCharacterManager` (sibakan). `Paper Amount` di bawah `0.5` = tampilan Godot asli.
+   - `PageXX / Grass` memuat `GrassPageFold` (rumput menyusut/tumbuh per bercak saat halaman dibalik) dengan anak `Grass_Left` dan `Grass_Right` (`GrassField`: luas, kepadatan, `Edge Fade` untuk transisi ke kertas; urutan X/Y/Z/W = belakang/depan/kiri/kanan).
+   - `Player` memakai `GrassCharacter` (`Radius` = lebar sibakan). Warna di `Mat_Grass` dan `Mat_Ground` harus disamakan.
+   - **Halaman baru:** duplikat objek `Grass` dari halaman lama ke root halaman baru, lalu ganti `Seed`.
+   - **Lisensi:** aset rumput CC BY 4.0. Kredit **"Grass assets by Dylearn"** wajib tampil di game/halaman lomba. Detail dan catatan pemakaian AI ada di `Assets/PaperGrass/CREDITS.md`.
+   - Project pembanding terpisah (di luar repo ini, hanya di komputer pembuat): `~/Projects/PaperGrass`.
+4. **Optimasi render:**
+   - Warna, bayangan, dan awan rumput dihitung per helai (*vertex*), bukan per piksel; helai di luar layar dilewati.
+   - `PC_Renderer`: SSAO setengah resolusi. `PC_RPAsset`: *Opaque Texture* dimatikan. **Nyalakan lagi bila ada shader baru yang memakai `_CameraOpaqueTexture`/Scene Color.**
+   - Render 1080p di editor (AMD Renoir iGPU, OpenGL): `14,6 ms` menjadi `±10,5 ms` per frame. WebGL memakai kualitas `Mobile`, yang memang tanpa SSAO dan Opaque Texture.
+
 ---
 
 ## 2. Status Verifikasi Terakhir
@@ -43,15 +66,24 @@ Dokumen ini merangkum **status terkini codebase**, sistem yang sudah terimplemen
 | `dotnet build LostInFolds.Runtime.csproj --no-restore` | **Lulus (0 error, 0 warning)** | Diverifikasi setelah perbaikan terakhir `Projectile.cs` & `StaplePistol.cs`. |
 | `dotnet build LostInFolds.Tests.EditMode.csproj --no-restore` | **Lulus (0 error, 0 warning)** | Kompilasi seluruh test suite EditMode bersih. |
 | Unity Editor Kompilasi & Play Mode (`MovementCombatGym.unity`) | **Lulus (0 error)** | Diverifikasi via Unity MCP: `Ink=True Scrap=True Hound=True Bolt=True`, Play Mode `SummonMixedHorde()` (`ActiveEnemies=12`) & `StaplePistol.Fire()` (`Projectiles=1`) tanpa runtime error. |
-| NUnit EditMode Test Runner (`Test Framework`) | **Belum dijalankan** | Perlu dijalankan langsung dari jendela Test Runner di Unity Editor. |
+| NUnit EditMode Test Runner (`Test Framework`) | **Lulus (57/57)** | Dijalankan via Unity MCP pada 23 Des 2026, setelah optimasi rumput. |
+| Play Mode `PrototypeScene.unity` | **Lulus (0 error dari game)** | Berjalan di rumput dan ganti halaman dua arah diperiksa lewat rekaman gambar. Setelah optimasi, Play Mode hanya dijalankan untuk pengukuran; ganti halaman belum diulang. |
+| Shader rumput untuk WebGL (GLES3) | **Lulus kompilasi** | Hanya kompilasi varian shader, belum dijalankan di browser. |
 | Build & Uji Browser Unity WebGL (Chrome/Edge) | **Belum dijalankan** | Wajib dijalankan sebelum gerbang milestone berikutnya. |
 
 ---
 
 ## 3. Langkah Berikutnya
 
-- **Status Git:** Seluruh perubahan kode, scene (`MvpVerticalSlice.unity`, `MovementCombatGym.unity`), aset animasi (`Assets/Art/Animation/`), dan dokumentasi sudah ter-commit & ter-push ke `origin/main`.
+- **Status Git (23 Des 2026):** tampilan guntingan kertas, penyatuan rumput di lipatan tengah, optimasi render, dan pembaruan dokumen ini **belum di-commit** (`Assets/PaperGrass/`, `PrototypeScene.unity`, `Assets/Settings/PC_*.asset`, `docs/HANDOFF.md`). Sertakan `grassleaf_cut.png`, `accentleaf_cut.png`, dan `.meta`-nya.
 - **Langkah berikutnya untuk tim/agent:**
-  1. Jalankan EditMode tests (`Assets/Tests/EditMode/`) dan Play Mode di Unity Editor untuk memverifikasi visual `StapleBolt`, VFX, audio prosedural, dan alur `MvpVerticalSlice.unity`.
-  2. Lakukan build **Unity WebGL** dan uji di Chrome & Edge (cek performa, input `P`/`RMB`/`LMB`/`Space`, dan opsi aksesibilitas `DisableWhiteFlash` & `DisableScreenShake`).
-  3. Tetapkan nilai final `[NEEDS CONFIRMATION]` di [SSOT.md](SSOT.md) (HP/damage musuh, cap bonus `+2s`, biaya Kertas warga 1–3, nama 3 warga Tier B).
+  1. Lakukan build **Unity WebGL** dan uji di Chrome & Edge (performa rumput di `PrototypeScene`, input `P`/`RMB`/`LMB`/`Space`, opsi aksesibilitas `DisableWhiteFlash` & `DisableScreenShake`). Bila berat, turunkan `Density` di `GrassField` lebih dulu.
+  2. Ulangi uji ganti halaman dua arah dan pause (`P`) di `PrototypeScene` setelah optimasi.
+  3. Verifikasi visual `StapleBolt`, VFX, audio prosedural, dan alur `MvpVerticalSlice.unity` di Play Mode.
+  4. Ganti isi `Page02_TempatBaru_Placeholder` dengan aset sebenarnya.
+  5. Periksa `Assets/_Recovery/` (cadangan otomatis Unity yang ikut ter-commit di `2816b7d`); hapus bila tidak diperlukan.
+- **Keputusan yang menunggu tim:**
+  - [SSOT.md](SSOT.md) menulis gerak "tanpa sprint" dan kecepatan "konstan", sedangkan `PlayerController` kini punya akselerasi dan opsi jalan/lari (`Left Shift`, `_enableWalkRun`). Sesuaikan salah satunya.
+  - Hijau rumput berada di luar palet resmi. Pertahankan atau ubah warnanya.
+  - Nilai `[NEEDS CONFIRMATION]` di [SSOT.md](SSOT.md) (HP/damage musuh, cap bonus `+2s`, biaya Kertas warga 1–3, nama 3 warga Tier B).
+- **Masalah editor yang diketahui:** jendela Scene kadang gagal menyala saat masuk Play Mode dan terus memunculkan `NullReferenceException` di `SceneView.DoOnGUI` (bug internal Unity, bukan kode game). Solusi: tutup tab Scene, lalu buka lagi lewat **Window → General → Scene**.
