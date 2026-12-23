@@ -184,4 +184,54 @@ namespace LostInFolds.Core.Events
             LostCarriedPaper = lostCarriedPaper;
         }
     }
+
+    public readonly struct PlayerShotEvent : IGameEvent
+    {
+        public readonly Vector3 Origin;
+        public readonly Vector3 Direction;
+
+        public PlayerShotEvent(Vector3 origin, Vector3 direction)
+        {
+            Origin = origin;
+            Direction = direction;
+        }
+    }
+
+    public readonly struct EnemyDamagedEvent : IGameEvent
+    {
+        public readonly Vector3 Position;
+        public readonly float Amount;
+        public readonly bool IsReflectedOrCritical;
+
+        public EnemyDamagedEvent(Vector3 position, float amount, bool isReflectedOrCritical)
+        {
+            Position = position;
+            Amount = amount;
+            IsReflectedOrCritical = isReflectedOrCritical;
+        }
+    }
+
+    public readonly struct EraserStalledEvent : IGameEvent
+    {
+        public readonly float BonusSeconds;
+        public readonly Vector3 WorldPosition;
+
+        public EraserStalledEvent(float bonusSeconds, Vector3 worldPosition)
+        {
+            BonusSeconds = bonusSeconds;
+            WorldPosition = worldPosition;
+        }
+    }
+
+    public readonly struct PlayerDodgedEvent : IGameEvent
+    {
+        public readonly Vector3 Position;
+        public readonly Vector3 Direction;
+
+        public PlayerDodgedEvent(Vector3 position, Vector3 direction)
+        {
+            Position = position;
+            Direction = direction;
+        }
+    }
 }

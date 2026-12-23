@@ -35,6 +35,8 @@ namespace LostInFolds.Editor
 
         private const string TuningPath = "Assets/Data/DefaultGameTuning.asset";
         private const string InkBlobStatsPath = "Assets/Data/InkBlobStats.asset";
+        private const string ScrapSkitterStatsPath = "Assets/Data/ScrapSkitterStats.asset";
+        private const string StapleHoundStatsPath = "Assets/Data/StapleHoundStats.asset";
         private const string AccessibilityPath = "Assets/Data/AccessibilitySettings.asset";
 
         private const float RoomSize = 12f;
@@ -53,6 +55,8 @@ namespace LostInFolds.Editor
         {
             public GameTuningConfig Tuning;
             public EnemyStatsConfig InkBlobStats;
+            public EnemyStatsConfig ScrapSkitterStats;
+            public EnemyStatsConfig StapleHoundStats;
             public AccessibilitySettings Accessibility;
             public Material PaperCream;
             public Material CardboardTan;
@@ -65,6 +69,8 @@ namespace LostInFolds.Editor
             public Projectile InkBallPrefab;
             public PaperDrop PaperDropPrefab;
             public InkBlobEnemy InkBlobPrefab;
+            public ScrapSkitterEnemy ScrapSkitterPrefab;
+            public StapleHoundEnemy StapleHoundPrefab;
             public PauseController Pause;
             public GameManager GameManager;
             public EraserController Eraser;
@@ -72,6 +78,9 @@ namespace LostInFolds.Editor
             public DungeonFlowController Dungeon;
             public MvpFlowCoordinator FlowCoordinator;
             public GameEventAudioBridge AudioBridge;
+            public GameEventVfxBridge VfxBridge;
+            public FloatingFeedbackBridge FloatingFeedback;
+            public FollowCameraController FollowCamera;
             public PlayerController Player;
             public PlayerHealth PlayerHealth;
             public Transform SpawnPoint;
@@ -94,12 +103,16 @@ namespace LostInFolds.Editor
             {
                 Tuning = CreateOrLoadAsset<GameTuningConfig>(TuningPath),
                 InkBlobStats = CreateOrLoadAsset<EnemyStatsConfig>(InkBlobStatsPath),
+                ScrapSkitterStats = CreateOrLoadEnemyStats(ScrapSkitterStatsPath, "Scrap Skitter", 30f, 12f, 4.2f, 1.6f, 0f, 0f, 2),
+                StapleHoundStats = CreateOrLoadEnemyStats(StapleHoundStatsPath, "Staple Hound", 75f, 20f, 3.0f, 2.0f, 0f, 0f, 3),
                 Accessibility = CreateOrLoadAsset<AccessibilitySettings>(AccessibilityPath),
                 UiFont = ResolveUiFont()
             };
 
             CreateMaterials(ctx);
             CreatePrefabs(ctx);
+            AssetDatabase.SaveAssets();
+            ReloadContextAssets(ctx);
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             BuildLightingAndCamera(ctx);
@@ -115,6 +128,27 @@ namespace LostInFolds.Editor
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.Refresh();
             Debug.Log("Built Lost in Folds MVP Vertical Slice at " + ScenePath);
+        }
+
+        private static void ReloadContextAssets(BuildContext ctx)
+        {
+            ctx.Tuning = AssetDatabase.LoadAssetAtPath<GameTuningConfig>(TuningPath);
+            ctx.InkBlobStats = AssetDatabase.LoadAssetAtPath<EnemyStatsConfig>(InkBlobStatsPath);
+            ctx.ScrapSkitterStats = AssetDatabase.LoadAssetAtPath<EnemyStatsConfig>(ScrapSkitterStatsPath);
+            ctx.StapleHoundStats = AssetDatabase.LoadAssetAtPath<EnemyStatsConfig>(StapleHoundStatsPath);
+            ctx.Accessibility = AssetDatabase.LoadAssetAtPath<AccessibilitySettings>(AccessibilityPath);
+            ctx.StapleBoltPrefab = LoadPrefabComponent<Projectile>($"{PrefabsFolder}/StapleBolt.prefab");
+            ctx.InkBallPrefab = LoadPrefabComponent<Projectile>($"{PrefabsFolder}/InkBall.prefab");
+            ctx.PaperDropPrefab = LoadPrefabComponent<PaperDrop>($"{PrefabsFolder}/PaperDrop.prefab");
+            ctx.InkBlobPrefab = LoadPrefabComponent<InkBlobEnemy>($"{PrefabsFolder}/InkBlobEnemy.prefab");
+            ctx.ScrapSkitterPrefab = LoadPrefabComponent<ScrapSkitterEnemy>($"{PrefabsFolder}/ScrapSkitterEnemy.prefab");
+            ctx.StapleHoundPrefab = LoadPrefabComponent<StapleHoundEnemy>($"{PrefabsFolder}/StapleHoundEnemy.prefab");
+        }
+
+        private static T LoadPrefabComponent<T>(string path) where T : Component
+        {
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            return go != null ? go.GetComponent<T>() : null;
         }
 
         private static void EnsureFolders()
@@ -209,6 +243,8 @@ namespace LostInFolds.Editor
             ctx.InkBallPrefab = BuildProjectilePrefab("InkBall", new Vector3(0.35f, 0.35f, 0.35f), ctx.CharcoalInk);
             ctx.PaperDropPrefab = BuildPaperDropPrefab(ctx.PaperCream);
             ctx.InkBlobPrefab = BuildInkBlobPrefab(ctx);
+            ctx.ScrapSkitterPrefab = BuildScrapSkitterPrefab(ctx);
+            ctx.StapleHoundPrefab = BuildStapleHoundPrefab(ctx);
         }
 
         private static Projectile BuildProjectilePrefab(string name, Vector3 scale, Material mat)
@@ -271,6 +307,72 @@ namespace LostInFolds.Editor
             return saved != null ? saved.GetComponent<InkBlobEnemy>() : null;
         }
 
+        private static ScrapSkitterEnemy BuildScrapSkitterPrefab(BuildContext ctx)
+        {
+            string path = $"{PrefabsFolder}/ScrapSkitterEnemy.prefab";
+            var temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            temp.name = "ScrapSkitterEnemy";
+            temp.transform.localScale = new Vector3(0.62f, 0.32f, 0.72f);
+            var bodyRenderer = temp.GetComponent<Renderer>();
+            bodyRenderer.sharedMaterial = ctx.CardboardTan;
+
+            var carapace = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            carapace.name = "InkCarapace";
+            carapace.transform.SetParent(temp.transform, false);
+            carapace.transform.localPosition = new Vector3(0f, 0.45f, 0.08f);
+            carapace.transform.localScale = new Vector3(0.7f, 0.45f, 0.7f);
+            Object.DestroyImmediate(carapace.GetComponent<Collider>());
+            var carapaceRenderer = carapace.GetComponent<Renderer>();
+            carapaceRenderer.sharedMaterial = ctx.CharcoalInk;
+
+            var enemy = temp.AddComponent<ScrapSkitterEnemy>();
+            var so = new SerializedObject(enemy);
+            SetObj(so, "_statsConfig", ctx.ScrapSkitterStats);
+            SetObj(so, "_accessibilitySettings", ctx.Accessibility);
+            SetObj(so, "_paperDropPrefab", ctx.PaperDropPrefab);
+            SetObjectArray(so, "_renderers", new Object[] { bodyRenderer, carapaceRenderer });
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            PrefabUtility.SaveAsPrefabAsset(temp, path);
+            Object.DestroyImmediate(temp);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var saved = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            return saved != null ? saved.GetComponent<ScrapSkitterEnemy>() : null;
+        }
+
+        private static StapleHoundEnemy BuildStapleHoundPrefab(BuildContext ctx)
+        {
+            string path = $"{PrefabsFolder}/StapleHoundEnemy.prefab";
+            var temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            temp.name = "StapleHoundEnemy";
+            temp.transform.localScale = new Vector3(0.9f, 0.65f, 1.25f);
+            var bodyRenderer = temp.GetComponent<Renderer>();
+            bodyRenderer.sharedMaterial = ctx.CardboardTan;
+
+            var jaw = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            jaw.name = "StapleJaw";
+            jaw.transform.SetParent(temp.transform, false);
+            jaw.transform.localPosition = new Vector3(0f, -0.05f, 0.58f);
+            jaw.transform.localScale = new Vector3(0.72f, 0.42f, 0.36f);
+            Object.DestroyImmediate(jaw.GetComponent<Collider>());
+            var jawRenderer = jaw.GetComponent<Renderer>();
+            jawRenderer.sharedMaterial = ctx.SlateBlue;
+
+            var enemy = temp.AddComponent<StapleHoundEnemy>();
+            var so = new SerializedObject(enemy);
+            SetObj(so, "_statsConfig", ctx.StapleHoundStats);
+            SetObj(so, "_accessibilitySettings", ctx.Accessibility);
+            SetObj(so, "_paperDropPrefab", ctx.PaperDropPrefab);
+            SetObjectArray(so, "_renderers", new Object[] { bodyRenderer, jawRenderer });
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            PrefabUtility.SaveAsPrefabAsset(temp, path);
+            Object.DestroyImmediate(temp);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var saved = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            return saved != null ? saved.GetComponent<StapleHoundEnemy>() : null;
+        }
+
         private static void BuildLightingAndCamera(BuildContext ctx)
         {
             RenderSettings.ambientLight = WarmCream * 0.6f;
@@ -282,14 +384,19 @@ namespace LostInFolds.Editor
             light.intensity = 1.15f;
             lightGo.transform.rotation = Quaternion.Euler(52f, -28f, 0f);
 
+            var rigGo = new GameObject("CameraRig");
+            rigGo.transform.position = new Vector3(0f, 12.5f, -10.5f);
+            ctx.FollowCamera = rigGo.AddComponent<FollowCameraController>();
+
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
+            camGo.transform.SetParent(rigGo.transform, false);
+            camGo.transform.localPosition = Vector3.zero;
+            camGo.transform.localRotation = Quaternion.Euler(48f, 0f, 0f);
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = WarmCream;
             cam.fieldOfView = 42f;
-            camGo.transform.position = new Vector3(0f, 13.5f, -10.5f);
-            camGo.transform.rotation = Quaternion.Euler(48f, 0f, 0f);
             camGo.AddComponent<AudioListener>();
             camGo.AddComponent<ScreenShakeController>();
             ctx.MainCamera = cam;
@@ -305,11 +412,21 @@ namespace LostInFolds.Editor
             ctx.Dungeon = root.AddComponent<DungeonFlowController>();
             ctx.FlowCoordinator = root.AddComponent<MvpFlowCoordinator>();
             ctx.AudioBridge = root.AddComponent<GameEventAudioBridge>();
+            ctx.VfxBridge = root.AddComponent<GameEventVfxBridge>();
 
             var audioSo = new SerializedObject(ctx.AudioBridge);
             SetObj(audioSo, "gameManager", ctx.GameManager);
             SetObj(audioSo, "audioSource", root.GetComponent<AudioSource>());
             audioSo.ApplyModifiedPropertiesWithoutUndo();
+
+            var vfxSo = new SerializedObject(ctx.VfxBridge);
+            SetObj(vfxSo, "gameManager", ctx.GameManager);
+            SetObj(vfxSo, "accessibilitySettings", ctx.Accessibility);
+            SetObj(vfxSo, "inkMaterial", ctx.CharcoalInk);
+            SetObj(vfxSo, "creamMaterial", ctx.PaperCream);
+            SetObj(vfxSo, "redMaterial", ctx.EditorRed);
+            SetObj(vfxSo, "slateMaterial", ctx.SlateBlue);
+            vfxSo.ApplyModifiedPropertiesWithoutUndo();
 
             var gmSo = new SerializedObject(ctx.GameManager);
             SetObj(gmSo, "tuningConfig", ctx.Tuning);
@@ -322,6 +439,7 @@ namespace LostInFolds.Editor
             SetObj(erSo, "tuningConfig", ctx.Tuning);
             SetObj(erSo, "accessibilitySettings", ctx.Accessibility);
             SetObj(erSo, "pauseController", ctx.Pause);
+            SetObj(erSo, "gameManager", ctx.GameManager);
             erSo.ApplyModifiedPropertiesWithoutUndo();
 
             var vilSo = new SerializedObject(ctx.Village);
@@ -471,31 +589,45 @@ namespace LostInFolds.Editor
             b.SetParent(parent, false);
             b.localPosition = new Vector3(2.5f, 0.65f, 2f);
 
-            return roomIndex >= 3 ? new[] { a, b } : new[] { a };
+            return roomIndex >= 2 ? new[] { a, b } : new[] { a };
         }
 
         private static void BuildDoorTriggers(Transform parent, BuildContext ctx)
         {
+            float bridgeLen = RoomSpacing - RoomSize + 0.4f;
             for (int i = 0; i < 4; i++)
             {
                 float midZ = i * RoomSpacing + (RoomSpacing * 0.5f);
-                CreateDoorTrigger(parent, ctx.Dungeon, $"Door_{i}_To_{i + 1}", new Vector3(0f, 1f, midZ + 1.2f), i + 1);
-                CreateDoorTrigger(parent, ctx.Dungeon, $"Door_{i + 1}_To_{i}", new Vector3(0f, 1f, midZ - 1.2f), i);
+                CreateDoorBridge(parent, ctx.CardboardTan, $"Bridge_{i}_{i + 1}", new Vector3(0f, -0.1f, midZ), new Vector3(DoorGap + 0.6f, 0.2f, bridgeLen));
+                CreateDoorTrigger(parent, ctx.Dungeon, $"Door_{i}_To_{i + 1}", new Vector3(0f, 1f, midZ + 1.2f), i + 1, new Vector3(DoorGap, 2.2f, 1.4f));
+                CreateDoorTrigger(parent, ctx.Dungeon, $"Door_{i + 1}_To_{i}", new Vector3(0f, 1f, midZ - 1.2f), i, new Vector3(DoorGap, 2.2f, 1.4f));
             }
 
             float page3Z = 2 * RoomSpacing;
-            CreateDoorTrigger(parent, ctx.Dungeon, "Door_2_To_Side", new Vector3(RoomSpacing * 0.5f + 1.2f, 1f, page3Z), 5);
-            CreateDoorTrigger(parent, ctx.Dungeon, "Door_Side_To_2", new Vector3(RoomSpacing * 0.5f - 1.2f, 1f, page3Z), 2);
+            float sideMidX = RoomSpacing * 0.5f;
+            CreateDoorBridge(parent, ctx.CardboardTan, "Bridge_2_Side", new Vector3(sideMidX, -0.1f, page3Z), new Vector3(bridgeLen, 0.2f, DoorGap + 0.6f));
+            CreateDoorTrigger(parent, ctx.Dungeon, "Door_2_To_Side", new Vector3(sideMidX + 1.2f, 1f, page3Z), 5, new Vector3(1.4f, 2.2f, DoorGap));
+            CreateDoorTrigger(parent, ctx.Dungeon, "Door_Side_To_2", new Vector3(sideMidX - 1.2f, 1f, page3Z), 2, new Vector3(1.4f, 2.2f, DoorGap));
         }
 
-        private static void CreateDoorTrigger(Transform parent, DungeonFlowController flow, string name, Vector3 pos, int targetRoom)
+        private static void CreateDoorBridge(Transform parent, Material mat, string name, Vector3 pos, Vector3 size)
+        {
+            var bridge = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bridge.name = name;
+            bridge.transform.SetParent(parent, false);
+            bridge.transform.position = pos;
+            bridge.transform.localScale = size;
+            bridge.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        private static void CreateDoorTrigger(Transform parent, DungeonFlowController flow, string name, Vector3 pos, int targetRoom, Vector3 triggerSize)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             var col = go.AddComponent<BoxCollider>();
             col.isTrigger = true;
-            col.size = new Vector3(DoorGap, 2.2f, 1.4f);
+            col.size = triggerSize;
 
             var trigger = go.AddComponent<RoomDoorTrigger>();
             var so = new SerializedObject(trigger);
@@ -579,7 +711,15 @@ namespace LostInFolds.Editor
             var pistol = go.AddComponent<StaplePistol>();
             var slash = go.AddComponent<RulerSlash>();
 
+            var visualFeel = body.AddComponent<PaperFlipAndSquashVisual>();
+
             WirePlayerComponents(ctx, input, controller, health, hitstop, pistol, slash, muzzle, slashOrigin);
+            var vfSo = new SerializedObject(visualFeel);
+            SetObj(vfSo, "_playerController", controller);
+            SetObj(vfSo, "_inputReader", input);
+            SetObj(vfSo, "_pauseController", ctx.Pause);
+            SetObj(vfSo, "_staplePistol", pistol);
+            vfSo.ApplyModifiedPropertiesWithoutUndo();
             ctx.Player = controller;
             ctx.PlayerHealth = health;
         }
@@ -618,6 +758,7 @@ namespace LostInFolds.Editor
 
             var spSo = new SerializedObject(pistol);
             SetObj(spSo, "_tuningConfig", ctx.Tuning);
+            SetObj(spSo, "_gameManager", ctx.GameManager);
             SetObj(spSo, "_inputReader", input);
             SetObj(spSo, "_playerController", controller);
             SetObj(spSo, "_pauseController", ctx.Pause);
@@ -628,6 +769,7 @@ namespace LostInFolds.Editor
 
             var rsSo = new SerializedObject(slash);
             SetObj(rsSo, "_tuningConfig", ctx.Tuning);
+            SetObj(rsSo, "_gameManager", ctx.GameManager);
             SetObj(rsSo, "_inputReader", input);
             SetObj(rsSo, "_playerController", controller);
             SetObj(rsSo, "_pauseController", ctx.Pause);
@@ -737,8 +879,21 @@ namespace LostInFolds.Editor
             for (int i = 0; i < anchors.Count; i++)
             {
                 SerializedProperty elem = entries.GetArrayElementAtIndex(i);
-                elem.FindPropertyRelative("Prefab").objectReferenceValue = ctx.InkBlobPrefab;
-                elem.FindPropertyRelative("StatsConfig").objectReferenceValue = ctx.InkBlobStats;
+                EnemyBase prefab = ctx.InkBlobPrefab;
+                EnemyStatsConfig stats = ctx.InkBlobStats;
+                if (room.RoomIndex == 2 && i == 1)
+                {
+                    prefab = ctx.ScrapSkitterPrefab;
+                    stats = ctx.ScrapSkitterStats;
+                }
+                else if (room.RoomIndex == 3 && i == 1)
+                {
+                    prefab = ctx.StapleHoundPrefab;
+                    stats = ctx.StapleHoundStats;
+                }
+
+                elem.FindPropertyRelative("Prefab").objectReferenceValue = prefab;
+                elem.FindPropertyRelative("StatsConfig").objectReferenceValue = stats;
                 elem.FindPropertyRelative("SpawnPoint").objectReferenceValue = anchors[i];
             }
 
@@ -767,6 +922,21 @@ namespace LostInFolds.Editor
 
         private static void WireCameraShake(BuildContext ctx)
         {
+            if (ctx.FollowCamera != null)
+            {
+                var fcSo = new SerializedObject(ctx.FollowCamera);
+                SetObj(fcSo, "target", ctx.Player != null ? ctx.Player.transform : null);
+                SetObj(fcSo, "gameManager", ctx.GameManager);
+                SetObj(fcSo, "tuningConfig", ctx.Tuning);
+                SerializedProperty offsetProp = fcSo.FindProperty("followOffset");
+                if (offsetProp != null)
+                {
+                    offsetProp.vector3Value = new Vector3(0f, 12.5f, -8f);
+                }
+
+                fcSo.ApplyModifiedPropertiesWithoutUndo();
+            }
+
             var shake = ctx.MainCamera.GetComponent<ScreenShakeController>();
             var so = new SerializedObject(shake);
             SetObj(so, "accessibilitySettings", ctx.Accessibility);
@@ -792,6 +962,14 @@ namespace LostInFolds.Editor
             BuildStoryPanelView(canvasGo.transform, ctx);
             BuildPauseMenuView(canvasGo.transform, ctx);
             BuildVillageUpgradeView(canvasGo.transform, ctx);
+
+            ctx.FloatingFeedback = canvasGo.AddComponent<FloatingFeedbackBridge>();
+            var fbSo = new SerializedObject(ctx.FloatingFeedback);
+            SetObj(fbSo, "gameManager", ctx.GameManager);
+            SetObj(fbSo, "targetCamera", ctx.MainCamera);
+            SetObj(fbSo, "canvasRect", canvasGo.GetComponent<RectTransform>());
+            SetObj(fbSo, "uiFont", ctx.UiFont);
+            fbSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void EnsureEventSystem()
@@ -1048,6 +1226,48 @@ namespace LostInFolds.Editor
             if (p != null)
             {
                 p.objectReferenceValue = val;
+            }
+        }
+
+        private static EnemyStatsConfig CreateOrLoadEnemyStats(
+            string path,
+            string enemyName,
+            float maxHealth,
+            float contactDamage,
+            float moveSpeed,
+            float attackCooldown,
+            float projectileSpeed,
+            float projectileDamage,
+            int paperDropCount)
+        {
+            EnemyStatsConfig existing = AssetDatabase.LoadAssetAtPath<EnemyStatsConfig>(path);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            EnemyStatsConfig stats = ScriptableObject.CreateInstance<EnemyStatsConfig>();
+            AssetDatabase.CreateAsset(stats, path);
+            var so = new SerializedObject(stats);
+            SetString(so, "enemyName", enemyName);
+            SetFloat(so, "maxHealth", maxHealth);
+            SetFloat(so, "contactDamage", contactDamage);
+            SetFloat(so, "moveSpeed", moveSpeed);
+            SetFloat(so, "attackCooldown", attackCooldown);
+            SetFloat(so, "projectileSpeed", projectileSpeed);
+            SetFloat(so, "projectileDamage", projectileDamage);
+            SetInt(so, "paperDropCount", paperDropCount);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(stats);
+            return stats;
+        }
+
+        private static void SetFloat(SerializedObject so, string prop, float val)
+        {
+            SerializedProperty p = so.FindProperty(prop);
+            if (p != null)
+            {
+                p.floatValue = val;
             }
         }
 

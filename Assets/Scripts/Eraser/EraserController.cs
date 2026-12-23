@@ -85,8 +85,18 @@ namespace LostInFolds.Eraser
 
         public void NotifyEnemyKilled()
         {
+            NotifyEnemyKilled(transform.position);
+        }
+
+        public void NotifyEnemyKilled(Vector3 worldPosition)
+        {
             EnsureTimer();
-            _timer.NotifyEnemyKilled();
+            float applied = _timer.NotifyEnemyKilled();
+            if (applied > 0f && gameManager != null)
+            {
+                gameManager.EventBus.Publish(new EraserStalledEvent(applied, worldPosition));
+            }
+
             PublishWarningIfChanged();
         }
 

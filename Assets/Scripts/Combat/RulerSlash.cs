@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using LostInFolds.Core;
 using LostInFolds.Core.Events;
 using LostInFolds.Data;
+using LostInFolds.Enemies;
 using LostInFolds.Player;
 using LostInFolds.Village;
 using UnityEngine;
@@ -29,6 +30,7 @@ namespace LostInFolds.Combat
 
         private float _cooldownRemaining;
         private float _slashTimerRemaining;
+        private InputBuffer _slashBuffer;
         private readonly HashSet<IDamageable> _hitTargetsThisSwing = new HashSet<IDamageable>();
 
         public bool IsSlashing => _slashTimerRemaining > 0f;
@@ -55,6 +57,9 @@ namespace LostInFolds.Combat
             {
                 _gameManager = FindFirstObjectByType<GameManager>();
             }
+
+            float bufferSeconds = _tuningConfig != null ? _tuningConfig.InputBufferSeconds : 0.12f;
+            _slashBuffer = new InputBuffer(bufferSeconds);
         }
 
         private void Update()
@@ -70,13 +75,21 @@ namespace LostInFolds.Combat
                 _cooldownRemaining = Mathf.Max(0f, _cooldownRemaining - dt);
             }
 
+            _slashBuffer?.Tick(dt);
+
             if (_slashTimerRemaining > 0f)
             {
                 _slashTimerRemaining = Mathf.Max(0f, _slashTimerRemaining - dt);
                 PerformSlashCheck();
             }
 
-            if (_inputReader != null && _inputReader.SlashPressedThisFrame && _cooldownRemaining <= 0f)
+            if (_inputReader != null && _inputReader.SlashPressedThisFrame)
+            {
+                _slashBuffer.SetDuration(_tuningConfig != null ? _tuningConfig.InputBufferSeconds : 0.12f);
+                _slashBuffer.Buffer();
+            }
+
+            if (_slashBuffer.IsBuffered && _cooldownRemaining <= 0f && _slashBuffer.Consume())
             {
                 StartSlash();
             }
@@ -150,7 +163,24 @@ namespace LostInFolds.Combat
                     }
 
                     _hitTargetsThisSwing.Add(damageable);
-                    damageable.TakeDamage(baseDamage * damageMultiplier, col.ClosestPoint(origin));
+                    Vector3 hitPoint = col.ClosestPoint(origin);
+                    damageable.TakeDamage(baseDamage * damageMultiplier, hitPoint);
+
+                    EnemyBase enemy = col.GetComponentInParent<EnemyBase>();
+                    if (enemy != null && enemy.IsAlive)
+                    {
+                        Vector3 knockbackDir = enemy.transform.position - origin;
+                        knockbackDir.y = 0f;
+                        if (knockbackDir.sqrMagnitude <= 0.001f)
+                        {
+                            knockbackDir = forward;
+                        }
+
+                        float knockbackForce = _tuningConfig != null ? _tuningConfig.KnockbackForce : 6.5f;
+                        float stunSeconds = _tuningConfig != null ? _tuningConfig.EnemyStunSeconds : 0.35f;
+                        enemy.ApplyStagger(knockbackDir.normalized, knockbackForce, stunSeconds);
+                    }
+
                     landedImpact = true;
                 }
             }

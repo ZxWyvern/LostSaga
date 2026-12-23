@@ -1,4 +1,6 @@
+using System;
 using LostInFolds.Core;
+using LostInFolds.Core.Events;
 using LostInFolds.Data;
 using LostInFolds.Player;
 using LostInFolds.Village;
@@ -17,6 +19,7 @@ namespace LostInFolds.Combat
         [SerializeField] private PlayerController _playerController;
         [SerializeField] private PauseController _pauseController;
         [SerializeField] private VillageManager _villageManager;
+        [SerializeField] private GameManager _gameManager;
         [SerializeField] private Transform _muzzlePoint;
         [SerializeField] private Projectile _projectilePrefab;
         [SerializeField] private float _projectileLifetime = 3f;
@@ -24,7 +27,9 @@ namespace LostInFolds.Combat
 
         private float _cooldownRemaining;
         private SimpleObjectPool<Projectile> _projectilePool;
-        private System.Action<Projectile> _releaseProjectileCallback;
+        private Action<Projectile> _releaseProjectileCallback;
+
+        public event Action OnFired;
 
         public float CooldownRemaining => _cooldownRemaining;
 
@@ -38,6 +43,11 @@ namespace LostInFolds.Combat
             if (_playerController == null)
             {
                 _playerController = GetComponent<PlayerController>();
+            }
+
+            if (_gameManager == null)
+            {
+                _gameManager = FindFirstObjectByType<GameManager>();
             }
 
             _releaseProjectileCallback = ReleaseProjectile;
@@ -107,6 +117,12 @@ namespace LostInFolds.Combat
             bolt.Initialize(direction, speed, baseDamage * damageMultiplier, ProjectileTeam.Player, gameObject, _pauseController, _projectileLifetime);
 
             _cooldownRemaining = cooldown;
+            OnFired?.Invoke();
+
+            if (_gameManager != null && _gameManager.EventBus != null)
+            {
+                _gameManager.EventBus.Publish(new PlayerShotEvent(spawnPosition, direction));
+            }
         }
 
         private void EnsurePool()

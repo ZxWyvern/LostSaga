@@ -80,9 +80,20 @@ namespace LostInFolds.Enemies
                     stateMachine,
                     _paperDropPrefab);
 
-                if (enemy is InkBlobEnemy inkBlob && _targetPlayer != null)
+                if (_targetPlayer != null)
                 {
-                    inkBlob.SetTargetPlayer(_targetPlayer);
+                    if (enemy is InkBlobEnemy inkBlob)
+                    {
+                        inkBlob.SetTargetPlayer(_targetPlayer);
+                    }
+                    else if (enemy is ScrapSkitterEnemy scrapSkitter)
+                    {
+                        scrapSkitter.SetTargetPlayer(_targetPlayer);
+                    }
+                    else if (enemy is StapleHoundEnemy stapleHound)
+                    {
+                        stapleHound.SetTargetPlayer(_targetPlayer);
+                    }
                 }
 
                 _activeEnemies.Add(enemy);

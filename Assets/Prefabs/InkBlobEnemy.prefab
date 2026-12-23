@@ -128,6 +128,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: LostInFolds.Runtime::LostInFolds.Enemies.InkBlobEnemy
   _statsConfig: {fileID: 11400000, guid: d3766248f0ec9004789311e3c34b78f6, type: 2}
+  _tuningConfig: {fileID: 0}
   _accessibilitySettings: {fileID: 11400000, guid: 199c55b7b578ac84bbace629ce3b4cb8, type: 2}
   _pauseController: {fileID: 0}
   _eraserController: {fileID: 0}
@@ -136,6 +137,7 @@ MonoBehaviour:
   _renderers:
   - {fileID: 5200619071995573115}
   _hitFlashDuration: 0.09
+  _knockbackDamping: 14
   _targetPlayer: {fileID: 0}
   _inkBallPrefab: {fileID: 1584746289563091294, guid: ba3f351dbcb3fd14d939234590e62c43, type: 3}
   _preferredRange: 6

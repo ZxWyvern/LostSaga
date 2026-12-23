@@ -40,6 +40,16 @@ namespace LostInFolds.Dungeon
 
         private void OnTriggerEnter(Collider other)
         {
+            TryNotify(other);
+        }
+
+        private void OnTriggerStay(Collider other)
+        {
+            TryNotify(other);
+        }
+
+        private void TryNotify(Collider other)
+        {
             if (!IsPlayer(other))
             {
                 return;
@@ -50,7 +60,13 @@ namespace LostInFolds.Dungeon
                 flowController = FindFirstObjectByType<DungeonFlowController>();
             }
 
-            if (flowController != null)
+            if (flowController == null)
+            {
+                Debug.LogWarning($"RoomDoorTrigger '{name}' could not find a DungeonFlowController.", this);
+                return;
+            }
+
+            if (flowController.CurrentRoomIndex != targetRoomIndex)
             {
                 flowController.NotifyPlayerEnteredRoom(targetRoomIndex);
             }

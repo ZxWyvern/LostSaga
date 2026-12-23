@@ -20,6 +20,10 @@ namespace LostInFolds.Enemies
 
         private float _attackCooldownRemaining;
         private float _contactCooldownRemaining;
+        private float _telegraphTimerRemaining;
+        private bool _isTelegraphing;
+        private Vector3 _telegraphDirection = Vector3.forward;
+        private Vector3 _baseScale;
         private float _baseY;
 
         public void SetTargetPlayer(Transform player)
@@ -31,6 +35,7 @@ namespace LostInFolds.Enemies
         {
             base.Awake();
             _baseY = transform.position.y;
+            _baseScale = transform.localScale;
 
             if (_targetPlayer == null)
             {
@@ -48,7 +53,7 @@ namespace LostInFolds.Enemies
         {
             base.Update();
 
-            if (!IsAlive || (_pauseController != null && _pauseController.IsPaused))
+            if (!IsAlive || IsStaggered || (_pauseController != null && _pauseController.IsPaused))
             {
                 return;
             }
@@ -61,6 +66,14 @@ namespace LostInFolds.Enemies
             float dt = Time.deltaTime;
             _attackCooldownRemaining = Mathf.Max(0f, _attackCooldownRemaining - dt);
             _contactCooldownRemaining = Mathf.Max(0f, _contactCooldownRemaining - dt);
+
+            if (_isTelegraphing)
+            {
+                UpdateTelegraph(dt);
+                return;
+            }
+
+            transform.localScale = Vector3.Lerp(transform.localScale, _baseScale, Mathf.Clamp01(10f * dt));
 
             Vector3 toPlayer = _targetPlayer.position - transform.position;
             toPlayer.y = 0f;
@@ -90,7 +103,30 @@ namespace LostInFolds.Enemies
 
             if (_attackCooldownRemaining <= 0f)
             {
-                FireInkBall(direction);
+                StartTelegraph(direction);
+            }
+        }
+
+        private void StartTelegraph(Vector3 direction)
+        {
+            _isTelegraphing = true;
+            _telegraphDirection = direction;
+            _telegraphTimerRemaining = GetTelegraphSeconds();
+            TriggerTelegraphTint(_telegraphTimerRemaining);
+        }
+
+        private void UpdateTelegraph(float dt)
+        {
+            _telegraphTimerRemaining -= dt;
+            // Inflate slightly with Editor Red tint before spitting an ink ball.
+            Vector3 inflatedScale = new Vector3(_baseScale.x * 1.24f, _baseScale.y * 1.18f, _baseScale.z * 1.24f);
+            transform.localScale = Vector3.Lerp(transform.localScale, inflatedScale, Mathf.Clamp01(12f * dt));
+
+            if (_telegraphTimerRemaining <= 0f)
+            {
+                _isTelegraphing = false;
+                transform.localScale = _baseScale;
+                FireInkBall(_telegraphDirection);
             }
         }
 

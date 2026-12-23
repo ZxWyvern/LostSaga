@@ -1,5 +1,6 @@
 using LostInFolds.Combat;
 using LostInFolds.Core;
+using LostInFolds.Core.Events;
 using LostInFolds.Data;
 using LostInFolds.Village;
 using UnityEngine;
@@ -19,11 +20,13 @@ namespace LostInFolds.Player
         [SerializeField] private PauseController _pauseController;
         [SerializeField] private VillageManager _villageManager;
         [SerializeField] private RulerSlash _rulerSlash;
+        [SerializeField] private GameManager _gameManager;
         [SerializeField] private Camera _aimCamera;
         [SerializeField] private float _turnSpeedDegrees = 720f;
         [SerializeField] private float _gravity = -20f;
 
         private CharacterController _characterController;
+        private InputBuffer _dodgeBuffer;
         private Vector3 _dodgeDirection = Vector3.forward;
         private Vector3 _aimDirection = Vector3.forward;
         private float _dodgeTimeRemaining;
@@ -54,6 +57,14 @@ namespace LostInFolds.Player
             {
                 _aimCamera = Camera.main;
             }
+
+            if (_gameManager == null)
+            {
+                _gameManager = FindFirstObjectByType<GameManager>();
+            }
+
+            float bufferSeconds = _tuningConfig != null ? _tuningConfig.InputBufferSeconds : 0.12f;
+            _dodgeBuffer = new InputBuffer(bufferSeconds);
         }
 
         private void Update()
@@ -67,7 +78,13 @@ namespace LostInFolds.Player
             UpdateTimers(dt);
             UpdateAimDirection();
 
-            if (_inputReader != null && _inputReader.DodgePressedThisFrame && CanDodge)
+            if (_inputReader != null && _inputReader.DodgePressedThisFrame)
+            {
+                _dodgeBuffer.SetDuration(_tuningConfig != null ? _tuningConfig.InputBufferSeconds : 0.12f);
+                _dodgeBuffer.Buffer();
+            }
+
+            if (_dodgeBuffer.IsBuffered && CanDodge && _dodgeBuffer.Consume())
             {
                 StartDodge();
             }
@@ -88,6 +105,7 @@ namespace LostInFolds.Player
             _iFrameTimeRemaining = 0f;
             _dodgeCooldownRemaining = 0f;
             _verticalVelocity = 0f;
+            _dodgeBuffer?.Clear();
 
             bool wasEnabled = _characterController.enabled;
             _characterController.enabled = false;
@@ -111,6 +129,8 @@ namespace LostInFolds.Player
             {
                 _dodgeCooldownRemaining = Mathf.Max(0f, _dodgeCooldownRemaining - dt);
             }
+
+            _dodgeBuffer?.Tick(dt);
         }
 
         private void StartDodge()
@@ -137,6 +157,11 @@ namespace LostInFolds.Player
             _dodgeTimeRemaining = duration;
             _iFrameTimeRemaining = iFrames;
             _dodgeCooldownRemaining = baseCooldown * cooldownMultiplier;
+
+            if (_gameManager != null && _gameManager.EventBus != null)
+            {
+                _gameManager.EventBus.Publish(new PlayerDodgedEvent(transform.position, _dodgeDirection));
+            }
         }
 
         private Vector3 ComputeHorizontalVelocity()

@@ -21,6 +21,7 @@ namespace LostInFolds.Audio
 
         [Header("Optional Audio Clips")]
         [SerializeField] private AudioClip onShot;
+        [SerializeField] private AudioClip onDodge;
         [SerializeField] private AudioClip onEnemyKilled;
         [SerializeField] private AudioClip onReflect;
         [SerializeField] private AudioClip onPlayerDamaged;
@@ -92,6 +93,8 @@ namespace LostInFolds.Audio
             _lastCarriedPaper = gameManager.RunStateMachine != null ? gameManager.RunStateMachine.CarriedPaper : 0;
             _lastWarningState = false;
 
+            _subscriptions.Add(bus.Subscribe<PlayerShotEvent>(HandlePlayerShot));
+            _subscriptions.Add(bus.Subscribe<PlayerDodgedEvent>(HandlePlayerDodged));
             _subscriptions.Add(bus.Subscribe<EnemyKilledEvent>(HandleEnemyKilled));
             _subscriptions.Add(bus.Subscribe<ProjectileReflectedEvent>(HandleProjectileReflected));
             _subscriptions.Add(bus.Subscribe<PlayerDamagedEvent>(HandlePlayerDamaged));
@@ -110,6 +113,16 @@ namespace LostInFolds.Audio
             }
 
             _subscriptions.Clear();
+        }
+
+        private void HandlePlayerShot(PlayerShotEvent evt)
+        {
+            PlayClip(onShot);
+        }
+
+        private void HandlePlayerDodged(PlayerDodgedEvent evt)
+        {
+            PlayClip(onDodge);
         }
 
         private void HandleEnemyKilled(EnemyKilledEvent evt)

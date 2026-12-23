@@ -43,6 +43,14 @@ namespace LostInFolds.Data
         [SerializeField, Min(1f)] private float damageUpgradeMultiplier = 1.25f;
         [SerializeField, Min(1)] private int paperPerVillager = 10;
 
+        [Header("Game Feel & Camera")]
+        [SerializeField, Min(0f)] private float inputBufferSeconds = 0.12f;
+        [SerializeField, Min(0f)] private float knockbackForce = 6.5f;
+        [SerializeField, Min(0f)] private float enemyTelegraphSeconds = 0.35f;
+        [SerializeField, Min(0f)] private float enemyStunSeconds = 0.35f;
+        [SerializeField, Min(0.01f)] private float cameraFollowSmoothSeconds = 0.25f;
+        [SerializeField, Min(1f)] private float cameraChaseZoomOutMultiplier = 1.10f;
+
         public float MoveSpeed => moveSpeed;
         public float MeleeSpeedMultiplier => meleeSpeedMultiplier;
         public float DodgeDuration => dodgeDuration;
@@ -71,5 +79,12 @@ namespace LostInFolds.Data
         public float HealthUpgradeBonus => healthUpgradeBonus;
         public float DamageUpgradeMultiplier => damageUpgradeMultiplier;
         public int PaperPerVillager => paperPerVillager;
+
+        public float InputBufferSeconds => inputBufferSeconds;
+        public float KnockbackForce => knockbackForce;
+        public float EnemyTelegraphSeconds => enemyTelegraphSeconds;
+        public float EnemyStunSeconds => enemyStunSeconds;
+        public float CameraFollowSmoothSeconds => cameraFollowSmoothSeconds;
+        public float CameraChaseZoomOutMultiplier => cameraChaseZoomOutMultiplier;
     }
 }
