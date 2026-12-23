@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using LostInFolds.Dungeon;
 using LostInFolds.Player;
+using LostInFolds.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -24,7 +25,10 @@ namespace LostInFolds.Editor
         private const string WindowMatPath = "Assets/Materials/Mat_TrainWindowGlass.mat";
         private const string SteelMatPath = "Assets/Materials/Mat_TrainRustMetal.mat";
         private const string AmberMatPath = "Assets/Materials/Mat_TrainAmberLight.mat";
+        private const string KimiCreamMatPath = "Assets/Materials/Mat_KimiPaper_Cream.mat";
         private const string SparksPrefabPath = "Assets/PrologTrain/UnityTechnologies/ParticlePack/EffectExamples/Misc Effects/Prefabs/ElectricalSparks.prefab";
+        private const string DoorBumpClipPath = "Assets/PrologTrain/_Project/Audio/SFX/DoorLockSealClip.wav";
+        private const string DoorOpenClipPath = "Assets/PrologTrain/_Project/Audio/SFX/DoorSlideOpenClip.wav";
 
         [MenuItem("Lost in Folds/Rebuild Prototype Stranded Train")]
         public static void RebuildStrandedTrain()
@@ -53,10 +57,10 @@ namespace LostInFolds.Editor
             Transform car1 = PrepareCarriageRoot(page01.transform, "Kereta patahan", new Vector3(0.65f, 15.16f, -17.07f), new Vector3(346.2f, 351.9f, 0.1f));
             Transform car2 = PrepareCarriageRoot(page01.transform, "Kereta patahan(1)", new Vector3(-1.71f, 15.76f, -0.35f), new Vector3(10.4f, 351.9f, 359.7f));
 
-            BuildEngineCarriageVisuals(car1, slate, cream, charcoal, cardboard, glass, steel, amber);
+            BuildEngineCarriageVisuals(car1, slate, cream, charcoal, cardboard, glass, steel, amber, out Transform jammedDoor, out Light cabinLight);
             BuildPassengerCarriageVisuals(car2, slate, cream, charcoal, cardboard, glass, steel, amber);
             BuildGroundTracksAndDebris(page01.transform, cardboard, cream, steel, charcoal);
-            WireIntroController();
+            WireIntroController(car1, jammedDoor, cabinLight, slate);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, PrototypeScenePath);
@@ -98,19 +102,42 @@ namespace LostInFolds.Editor
             Material cardboard,
             Material glass,
             Material steel,
-            Material amber)
+            Material amber,
+            out Transform jammedDoorLeaf,
+            out Light cabinEmergencyLight)
         {
             var visuals = new GameObject("TrainVisuals").transform;
             visuals.SetParent(parent, false);
 
-            // Underframe chassis + main body (shifted toward +Z so nose tapers cleanly at -Z)
+            // Underframe chassis + HOLLOW cabin walls/floor/ceiling so FPP wake-up happens inside
             AddPart("ChassisSkirt", PrimitiveType.Cube, visuals, new Vector3(0f, -2.05f, 0.25f), new Vector3(4.30f, 0.72f, 12.2f), charcoal);
-            AddPart("CarBodyMain", PrimitiveType.Cube, visuals, new Vector3(0f, -0.18f, 0.75f), new Vector3(4.24f, 3.05f, 11.2f), slate);
+            AddPart("CabinFloor", PrimitiveType.Cube, visuals, new Vector3(0f, -1.72f, 0.75f), new Vector3(4.24f, 0.18f, 11.2f), charcoal);
+            AddPart("CabinCeiling", PrimitiveType.Cube, visuals, new Vector3(0f, 1.30f, 0.75f), new Vector3(4.24f, 0.16f, 11.2f), cream);
+            AddPart("LeftWall", PrimitiveType.Cube, visuals, new Vector3(-2.04f, -0.18f, 0.75f), new Vector3(0.20f, 3.05f, 11.2f), slate);
+            AddPart("FrontCabinBulkhead", PrimitiveType.Cube, visuals, new Vector3(0f, -0.18f, -4.75f), new Vector3(4.20f, 3.00f, 0.22f), charcoal);
+            AddPart("RightWallFront", PrimitiveType.Cube, visuals, new Vector3(2.04f, -0.18f, -2.05f), new Vector3(0.20f, 3.05f, 5.60f), slate);
+            AddPart("RightWallRear", PrimitiveType.Cube, visuals, new Vector3(2.04f, -0.18f, 4.55f), new Vector3(0.20f, 3.05f, 3.60f), slate);
+            AddPart("RightWallHeader", PrimitiveType.Cube, visuals, new Vector3(2.04f, 1.15f, 1.75f), new Vector3(0.20f, 0.42f, 2.00f), slate);
 
-            // Cream horizontal waist stripes (skipping doorway at +X z=+0.7..+2.9)
-            AddPart("StripeLeft", PrimitiveType.Cube, visuals, new Vector3(-2.13f, -0.78f, 0.75f), new Vector3(0.05f, 0.24f, 11.1f), cream);
-            AddPart("StripeRightFront", PrimitiveType.Cube, visuals, new Vector3(2.13f, -0.78f, -2.25f), new Vector3(0.05f, 0.24f, 5.0f), cream);
-            AddPart("StripeRightRear", PrimitiveType.Cube, visuals, new Vector3(2.13f, -0.78f, 4.65f), new Vector3(0.05f, 0.24f, 3.2f), cream);
+            // Slumped interior benches & crash details visible in Subnautica-style FPP wake-up
+            var interior = new GameObject("CabinInterior").transform;
+            interior.SetParent(visuals, false);
+            float[] seatZ = { -2.8f, -0.4f, 2.1f, 4.3f };
+            for (int i = 0; i < seatZ.Length; i++)
+            {
+                float tilt = (i % 2 == 0 ? 10f : -14f);
+                AddPart($"SeatBase_{i}", PrimitiveType.Cube, interior, new Vector3(-1.32f, -1.32f, seatZ[i]), new Vector3(0.85f, 0.52f, 1.15f), slate, new Vector3(0f, 0f, tilt));
+                AddPart($"SeatBack_{i}", PrimitiveType.Cube, interior, new Vector3(-1.72f, -0.85f, seatZ[i]), new Vector3(0.22f, 0.92f, 1.15f), cardboard, new Vector3(0f, 0f, tilt - 8f));
+            }
+            AddPart("CabinDebrisCrate", PrimitiveType.Cube, interior, new Vector3(-0.35f, -1.40f, 3.65f), new Vector3(0.75f, 0.45f, 0.60f), cardboard, new Vector3(4f, 26f, -8f));
+            AddPart("CabinPaper1", PrimitiveType.Cube, interior, new Vector3(0.45f, -1.61f, 1.15f), new Vector3(0.42f, 0.02f, 0.55f), cream, new Vector3(0f, 22f, 0f));
+            AddPart("CabinPaper2", PrimitiveType.Cube, interior, new Vector3(-0.15f, -1.61f, 2.35f), new Vector3(0.38f, 0.02f, 0.50f), cream, new Vector3(0f, -34f, 0f));
+            AddPart("EmergencyStrip", PrimitiveType.Cube, interior, new Vector3(-0.85f, 1.18f, 1.40f), new Vector3(0.24f, 0.08f, 2.20f), amber);
+
+            // Cream horizontal waist stripes (skipping doorway at +X z=+0.75..+2.75)
+            AddPart("StripeLeft", PrimitiveType.Cube, visuals, new Vector3(-2.15f, -0.78f, 0.75f), new Vector3(0.05f, 0.24f, 11.1f), cream);
+            AddPart("StripeRightFront", PrimitiveType.Cube, visuals, new Vector3(2.15f, -0.78f, -2.05f), new Vector3(0.05f, 0.24f, 5.55f), cream);
+            AddPart("StripeRightRear", PrimitiveType.Cube, visuals, new Vector3(2.15f, -0.78f, 4.55f), new Vector3(0.05f, 0.24f, 3.55f), cream);
 
             // Double-tier paper roof + AC vents
             AddPart("RoofLower", PrimitiveType.Cube, visuals, new Vector3(0f, 1.54f, 0.55f), new Vector3(3.96f, 0.44f, 11.1f), cream);
@@ -127,7 +154,7 @@ namespace LostInFolds.Editor
             AddPart("HeadlightLeft", PrimitiveType.Cylinder, visuals, new Vector3(-1.35f, -1.18f, -6.58f), new Vector3(0.42f, 0.15f, 0.42f), amber, new Vector3(90f, 0f, 0f));
             AddPart("HeadlightRightBroken", PrimitiveType.Cylinder, visuals, new Vector3(1.35f, -1.24f, -6.54f), new Vector3(0.42f, 0.15f, 0.42f), glass, new Vector3(82f, 12f, 0f));
 
-            // Side windows (-X side full row, +X side leaving doorway gap at z=+1.8)
+            // Side windows (-X side full row, +X side leaving doorway gap at z=+0.75..+2.75)
             float[] leftWinZ = { -3.2f, -0.8f, 1.6f, 4.0f };
             for (int i = 0; i < leftWinZ.Length; i++)
             {
@@ -140,32 +167,45 @@ namespace LostInFolds.Editor
                 AddSideWindow(visuals, 2.14f, rightWinZ[i], 0.18f, 1.65f, 1.12f, charcoal, glass);
             }
 
-            // Open Emergency Exit Doorway at +X, z=+1.8 facing Kimi's wake-up spot
-            AddPart("DoorFrameTop", PrimitiveType.Cube, visuals, new Vector3(2.14f, 0.92f, 1.80f), new Vector3(0.14f, 0.22f, 2.05f), charcoal);
-            AddPart("DoorFrameLeft", PrimitiveType.Cube, visuals, new Vector3(2.14f, -0.78f, 0.86f), new Vector3(0.14f, 3.25f, 0.18f), charcoal);
-            AddPart("DoorFrameRight", PrimitiveType.Cube, visuals, new Vector3(2.14f, -0.78f, 2.74f), new Vector3(0.14f, 3.25f, 0.18f), charcoal);
-            AddPart("DoorInteriorRecess", PrimitiveType.Cube, visuals, new Vector3(2.04f, -0.82f, 1.80f), new Vector3(0.12f, 3.15f, 1.72f), glass);
-            AddPart("DoorThresholdGlow", PrimitiveType.Cube, visuals, new Vector3(2.08f, -2.02f, 1.80f), new Vector3(0.18f, 0.14f, 1.70f), amber);
-            AddPart("DoorDropStep", PrimitiveType.Cube, visuals, new Vector3(2.44f, -2.28f, 1.80f), new Vector3(0.65f, 0.14f, 1.65f), steel, new Vector3(0f, 0f, -12f));
+            // Real open doorway frame (+X, z=+0.75..+2.75) with NO blocking slab
+            AddPart("DoorFrameTop", PrimitiveType.Cube, visuals, new Vector3(2.14f, 0.96f, 1.75f), new Vector3(0.16f, 0.16f, 2.05f), charcoal);
+            AddPart("DoorFrameLeft", PrimitiveType.Cube, visuals, new Vector3(2.14f, -0.34f, 0.76f), new Vector3(0.16f, 2.65f, 0.16f), charcoal);
+            AddPart("DoorFrameRight", PrimitiveType.Cube, visuals, new Vector3(2.14f, -0.34f, 2.74f), new Vector3(0.16f, 2.65f, 0.16f), charcoal);
+            AddPart("DoorThresholdGlow", PrimitiveType.Cube, visuals, new Vector3(2.04f, -1.64f, 1.75f), new Vector3(0.24f, 0.08f, 1.90f), amber);
+            AddPart("DoorDropStep", PrimitiveType.Cube, visuals, new Vector3(2.44f, -1.90f, 1.75f), new Vector3(0.65f, 0.14f, 1.65f), steel, new Vector3(0f, 0f, -12f));
 
-            // Slid-open ajar door leaf leaning slightly off the track
+            // Jammed crooked exit door leaf (starts nearly closed with 0.22m daylight slit; pried open at Start)
             var openDoor = new GameObject("OpenExitDoorLeaf").transform;
             openDoor.SetParent(visuals, false);
-            openDoor.localPosition = new Vector3(2.30f, -0.82f, 3.28f);
-            openDoor.localRotation = Quaternion.Euler(4f, 12f, -3f);
-            AddPart("DoorLeafBody", PrimitiveType.Cube, openDoor, Vector3.zero, new Vector3(0.12f, 2.95f, 1.62f), slate);
-            AddPart("DoorLeafStripe", PrimitiveType.Cube, openDoor, new Vector3(0.05f, 0.04f, 0f), new Vector3(0.04f, 0.22f, 1.56f), cream);
-            AddPart("DoorLeafGlass", PrimitiveType.Cube, openDoor, new Vector3(0.04f, 0.72f, 0f), new Vector3(0.06f, 0.95f, 1.05f), glass);
+            openDoor.localPosition = new Vector3(2.16f, -0.34f, 1.78f);
+            openDoor.localRotation = Quaternion.Euler(-2f, 4f, 2f);
+            AddPart("DoorLeafBody", PrimitiveType.Cube, openDoor, Vector3.zero, new Vector3(0.12f, 2.54f, 1.62f), slate);
+            AddPart("DoorLeafStripe", PrimitiveType.Cube, openDoor, new Vector3(0.05f, -0.44f, 0f), new Vector3(0.04f, 0.22f, 1.56f), cream);
+            AddPart("DoorLeafGlass", PrimitiveType.Cube, openDoor, new Vector3(0.04f, 0.52f, 0f), new Vector3(0.06f, 0.92f, 1.02f), glass);
+            AddPart("DoorHandleBar", PrimitiveType.Cube, openDoor, new Vector3(-0.09f, -0.05f, -0.58f), new Vector3(0.06f, 0.36f, 0.08f), steel);
+            jammedDoorLeaf = openDoor;
 
-            // Subtle warm doorway light so the open exit reads clearly
-            var doorLightGo = new GameObject("DoorwayWarmLight");
+            // Moody flickering red-orange emergency cabin light + small doorway sparks
+            var doorLightGo = new GameObject("CabinEmergencyLight");
             doorLightGo.transform.SetParent(visuals, false);
-            doorLightGo.transform.localPosition = new Vector3(2.35f, -0.45f, 1.80f);
-            var doorLight = doorLightGo.AddComponent<Light>();
-            doorLight.type = LightType.Point;
-            doorLight.color = new Color(1.0f, 0.78f, 0.42f, 1f);
-            doorLight.intensity = 3.2f;
-            doorLight.range = 4.8f;
+            doorLightGo.transform.localPosition = new Vector3(0.15f, 0.85f, 1.55f);
+            cabinEmergencyLight = doorLightGo.AddComponent<Light>();
+            cabinEmergencyLight.type = LightType.Point;
+            cabinEmergencyLight.color = new Color(1.0f, 0.44f, 0.18f, 1f);
+            cabinEmergencyLight.intensity = 3.8f;
+            cabinEmergencyLight.range = 7.5f;
+
+            var sparksPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SparksPrefabPath);
+            if (sparksPrefab != null)
+            {
+                var cabinSpark = PrefabUtility.InstantiatePrefab(sparksPrefab, interior) as GameObject;
+                if (cabinSpark != null)
+                {
+                    cabinSpark.name = "CabinDoorSparks";
+                    cabinSpark.transform.localPosition = new Vector3(1.82f, -0.25f, 0.88f);
+                    cabinSpark.transform.localScale = Vector3.one * 0.24f;
+                }
+            }
 
             // Broken rear fracture face (+Z = +6.3) facing Gerbong 2
             AddPart("FractureBulkhead", PrimitiveType.Cube, visuals, new Vector3(0f, -0.15f, 6.28f), new Vector3(3.92f, 2.95f, 0.24f), cardboard);
@@ -301,7 +341,7 @@ namespace LostInFolds.Editor
             }
         }
 
-        private static void WireIntroController()
+        private static void WireIntroController(Transform car1, Transform jammedDoor, Light cabinLight, Material slateMat)
         {
             GameObject gameSystems = GameObject.Find("GameSystems") ?? GameObject.Find("Player");
             if (gameSystems == null)
@@ -316,12 +356,24 @@ namespace LostInFolds.Editor
             }
 
             var player = Object.FindFirstObjectByType<PlayerController>();
+            Camera cam = Camera.main;
             var so = new SerializedObject(intro);
             so.FindProperty("player").objectReferenceValue = player;
             if (player != null)
             {
                 so.FindProperty("inputReader").objectReferenceValue = player.GetComponent<PlayerInputReader>();
             }
+
+            so.FindProperty("mainCamera").objectReferenceValue = cam;
+            so.FindProperty("followCamera").objectReferenceValue = cam != null ? cam.GetComponent<FollowCameraController>() : null;
+            so.FindProperty("carriageRoot").objectReferenceValue = car1;
+            so.FindProperty("carriageCollider").objectReferenceValue = car1 != null ? car1.GetComponent<BoxCollider>() : null;
+            so.FindProperty("jammedDoorLeaf").objectReferenceValue = jammedDoor;
+            so.FindProperty("cabinEmergencyLight").objectReferenceValue = cabinLight;
+            so.FindProperty("handMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(KimiCreamMatPath) ?? AssetDatabase.LoadAssetAtPath<Material>(PaperCreamMatPath);
+            so.FindProperty("cuffMaterial").objectReferenceValue = slateMat;
+            so.FindProperty("pryBumpClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(DoorBumpClipPath);
+            so.FindProperty("doorOpenBurstClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(DoorOpenClipPath);
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
