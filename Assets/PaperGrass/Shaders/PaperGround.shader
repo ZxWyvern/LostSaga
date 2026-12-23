@@ -52,23 +52,27 @@ Shader "PaperGrass/Ground"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
-                float2 fieldPos : TEXCOORD2;
+                float3 fieldPosOpacity : TEXCOORD2;
+                float2 restXZ : TEXCOORD3; // Where the painted pattern belongs, also while the page turns.
             };
 
             Varyings Vert(float3 positionOS : POSITION, float3 normalOS : NORMAL)
             {
                 Varyings output;
                 output.positionWS = TransformObjectToWorld(positionOS);
+                output.restXZ = output.positionWS.xz;
+                float side = sign(TransformObjectToWorld(float3(0, 0, 0)).z - _PageHinge.x);
+                output.positionWS = GetPageTurnPosition(output.positionWS, side, 0.06, output.fieldPosOpacity.z);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(normalOS);
                 // Unity's plane mesh reaches from -5 to 5.
-                output.fieldPos = positionOS.xz / 5.0 * _FieldHalfSize.xy;
+                output.fieldPosOpacity.xy = positionOS.xz / 5.0 * _FieldHalfSize.xy;
                 return output;
             }
 
             half4 Frag(Varyings input) : SV_Target
             {
-                float2 patch = ToGodot(input.positionWS).xz;
+                float2 patch = float2(input.restXZ.x, -input.restXZ.y);
                 float noise2 = SAMPLE_NOISE(_Albedo2Noise, patch * _Albedo2Scale);
                 clip(GetPatchGrowth(noise2, _Grow) - 0.05);
                 float3 albedo = _Albedo1.rgb;
@@ -81,12 +85,12 @@ Shader "PaperGrass/Ground"
 
                 // Soaks into the paper like watercolour: paper fibres show up first.
                 float edgeNoise = SAMPLE_NOISE(_Albedo3Noise, patch * _Albedo3Scale * 3.0);
-                float coverage = GetEdgeCoverage(input.fieldPos, _FieldHalfSize.xy, _EdgeFade, edgeNoise);
+                float coverage = GetEdgeCoverage(input.fieldPosOpacity.xy, _FieldHalfSize.xy, _EdgeFade, edgeNoise);
                 coverage = 1.0 - (1.0 - coverage) * (1.0 - coverage); // The wash of colour reaches further out than the blades.
                 coverage = saturate(coverage + PaperGrainNoise(patch * 25.0) * 0.5 * coverage * (1.0 - coverage));
                 // Thin paint is brighter; the dark lit colour would turn grey over white paper.
                 float3 wash = albedo * _MainLightColor.rgb * lerp(0.55, 1.1, amount);
-                return half4(lerp(wash, lerp(color, paper, _PaperAmount), coverage), coverage);
+                return half4(lerp(wash, lerp(color, paper, _PaperAmount), coverage), coverage * input.fieldPosOpacity.z);
             }
             ENDHLSL
         }

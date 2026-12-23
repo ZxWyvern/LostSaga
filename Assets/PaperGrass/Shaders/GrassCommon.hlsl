@@ -5,6 +5,7 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "PageTurn.hlsl"
 
 TEXTURE2D(_CloudNoise);
 // Noise uses URP's shared sampler_LinearRepeat, which matches Godot's default for 3D shaders.

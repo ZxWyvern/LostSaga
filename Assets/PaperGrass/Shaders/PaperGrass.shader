@@ -211,6 +211,19 @@ Shader "PaperGrass/Grass"
                     return output;
                 }
 
+                // While a page turns, blades fold into the lifting sheet or duck under the one coming down.
+                float standing = 1.0;
+                if (IsPageTurning())
+                {
+                    standing = IsOnLiftingPage(TransformObjectToWorld(float3(0, 0, 0)).z - _PageHinge.x)
+                        ? 1.0 - _PageTurn.z
+                        : saturate((GetPageCeiling(originWS) - originWS.y - 0.05) / 0.5);
+                    if (standing <= 0.01)
+                    {
+                        return output;
+                    }
+                }
+
                 float3 v = float3(input.corner, 0.0);
                 float accent = floor(input.uvId.z);
                 if (accent == 1.0)
@@ -227,7 +240,7 @@ Shader "PaperGrass/Grass"
                 v.y *= GetPatchGrowth(SAMPLE_NOISE(_Albedo2Noise, origin.xz * _Albedo2Scale), _Grow) * max(1.0, _Grow);
 
                 // Towards the border of the field blades get rarer, shorter and more see-through.
-                v.y *= lerp(0.45, 1.0, coverage);
+                v.y *= lerp(0.45, 1.0, coverage) * standing;
 
                 float3 right = ToGodot(UNITY_MATRIX_I_V._m00_m10_m20);
                 float3 up = ToGodot(UNITY_MATRIX_I_V._m01_m11_m21);
