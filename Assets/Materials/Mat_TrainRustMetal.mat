@@ -32,13 +32,13 @@ Material:
     - _CreaseStrength: 0
     - _FiberAnisotropy: 0.45
     - _GrainScale: 48
-    - _GrainStrength: 0.018
+    - _GrainStrength: 0.015
     - _InkBleed: 0.015
     - _InkEdgeStrength: 0.06
     - _WrapAmount: 0.35
     m_Colors:
-    - _BaseColor: {r: 0.3, g: 0.31, b: 0.35, a: 1}
+    - _BaseColor: {r: 0.45, g: 0.49, b: 0.56, a: 1}
     - _InkColor: {r: 0.16899997, g: 0.16899997, b: 0.16899997, a: 1}
-    - _ShadowTint: {r: 0.165, g: 0.17979999, b: 0.231, a: 1}
+    - _ShadowTint: {r: 0.2475, g: 0.28419998, b: 0.36960003, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

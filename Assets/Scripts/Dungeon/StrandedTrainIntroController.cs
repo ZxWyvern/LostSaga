@@ -46,17 +46,17 @@ namespace LostInFolds.Dungeon
         [SerializeField] private AudioClip doorOpenBurstClip;
 
         [Header("Coordinates & Door Poses")]
-        [SerializeField] private Vector3 doorwayPlayerStart = new Vector3(3.15f, 13.32f, -15.32f);
+        [SerializeField] private Vector3 doorwayPlayerStart = new Vector3(3.15f, 13.32f, -15.20f);
         [SerializeField] private Vector3 meadowPlayerStop = new Vector3(6.50f, 13.32f, -15.16f);
-        [SerializeField] private Vector3 doorJammedLocalPos = new Vector3(2.16f, -0.34f, 1.78f);
+        [SerializeField] private Vector3 doorJammedLocalPos = new Vector3(2.14f, -0.32f, 1.45f);
         [SerializeField] private Vector3 doorJammedLocalEuler = new Vector3(-2f, 4f, 2f);
-        [SerializeField] private Vector3 doorOpenLocalPos = new Vector3(2.26f, -0.34f, 3.55f);
+        [SerializeField] private Vector3 doorOpenLocalPos = new Vector3(2.24f, -0.32f, 3.25f);
         [SerializeField] private Vector3 doorOpenLocalEuler = new Vector3(4f, 14f, -4f);
 
         private static readonly Color WarmCreamColor = new Color(0.957f, 0.922f, 0.867f, 1f);
-        private static readonly Vector3 SlumpedLocalPos = new Vector3(-0.22f, -1.24f, -0.42f);
-        private static readonly Vector3 CockpitStandLocalPos = new Vector3(-0.08f, -0.22f, -0.22f);
-        private static readonly Vector3 DoorStandLocalPos = new Vector3(0.55f, -0.22f, 1.72f);
+        private static readonly Vector3 SlumpedLocalPos = new Vector3(-0.18f, -1.18f, -0.78f);
+        private static readonly Vector3 CockpitStandLocalPos = new Vector3(-0.05f, -0.18f, -0.85f);
+        private static readonly Vector3 DoorStandLocalPos = new Vector3(0.62f, -0.18f, 1.45f);
 
         private IntroPhase _phase = IntroPhase.Done;
         private float _phaseElapsed;
@@ -113,6 +113,8 @@ namespace LostInFolds.Dungeon
                 mainCamera = Camera.main;
             }
 
+            DisableForeignCamerasAndListeners();
+
             if (followCamera == null && mainCamera != null)
             {
                 followCamera = mainCamera.GetComponent<FollowCameraController>();
@@ -132,6 +134,33 @@ namespace LostInFolds.Dungeon
             _alarmSource = Create2DAudioSource(true, 0.36f);
             _fireSparkSource = Create2DAudioSource(true, 0.42f);
             _airLeakSource = Create2DAudioSource(true, 0.35f);
+        }
+
+        private void DisableForeignCamerasAndListeners()
+        {
+            if (mainCamera == null)
+            {
+                return;
+            }
+
+            mainCamera.enabled = true;
+            mainCamera.depth = Mathf.Max(mainCamera.depth, 0f);
+            foreach (Camera cam in FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (cam != null && cam != mainCamera)
+                {
+                    cam.enabled = false;
+                }
+            }
+
+            AudioListener mainListener = mainCamera.GetComponent<AudioListener>();
+            foreach (AudioListener listener in FindObjectsByType<AudioListener>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (listener != null && listener != mainListener)
+                {
+                    listener.enabled = false;
+                }
+            }
         }
 
         private AudioSource Create2DAudioSource(bool loop, float volume)
@@ -329,10 +358,10 @@ namespace LostInFolds.Dungeon
 
             Vector3 consoleWorld = cockpitConsoleLookTarget != null
                 ? cockpitConsoleLookTarget.position
-                : carriageRoot.TransformPoint(new Vector3(0.15f, -0.75f, -3.1f));
+                : carriageRoot.TransformPoint(new Vector3(0.05f, -0.78f, -3.35f));
             Vector3 doorWorld = jammedDoorLeaf != null
                 ? jammedDoorLeaf.position
-                : carriageRoot.TransformPoint(new Vector3(2.16f, -0.30f, 1.72f));
+                : carriageRoot.TransformPoint(new Vector3(2.14f, -0.28f, 1.45f));
 
             Vector3 localEye;
             float roll;
@@ -397,7 +426,7 @@ namespace LostInFolds.Dungeon
                 : Vector3.zero;
             mainCamera.transform.position = camBasePos + shakeOffset;
 
-            Vector3 doorAim = carriageRoot.TransformPoint(new Vector3(2.20f, -0.30f, Mathf.Lerp(1.65f, 1.85f, _doorSlideCurrent)));
+            Vector3 doorAim = carriageRoot.TransformPoint(new Vector3(2.18f, -0.28f, Mathf.Lerp(1.38f, 1.60f, _doorSlideCurrent)));
             Quaternion baseLook = Quaternion.LookRotation((doorAim - camBasePos).normalized, Vector3.up);
             mainCamera.transform.rotation = baseLook * Quaternion.Euler(joltNorm * 2.5f, 0f, rattle * 0.45f);
             mainCamera.fieldOfView = Mathf.Lerp(64f, 66f, _doorSlideCurrent);
@@ -592,6 +621,11 @@ namespace LostInFolds.Dungeon
 
             if (followCamera != null && !followCamera.enabled)
             {
+                if (mainCamera != null && _gameplayCamRot != default)
+                {
+                    mainCamera.transform.rotation = _gameplayCamRot;
+                }
+
                 followCamera.enabled = true;
                 followCamera.SetBaseFieldOfView(_gameplayFov > 0f ? _gameplayFov : 19.7f);
                 followCamera.SnapToTarget();

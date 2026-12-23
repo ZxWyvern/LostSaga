@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_SpaceGunmetal
+  m_Shader: {fileID: 4800000, guid: 2583a4f9e46f5934cade7e7e9561897e, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _CreaseStrength: 0
+    - _FiberAnisotropy: 0.45
+    - _GrainScale: 48
+    - _GrainStrength: 0.015
+    - _InkBleed: 0.015
+    - _InkEdgeStrength: 0.06
+    - _WrapAmount: 0.35
+    m_Colors:
+    - _BaseColor: {r: 0.12, g: 0.15, b: 0.2, a: 1}
+    - _InkColor: {r: 0.16899997, g: 0.16899997, b: 0.16899997, a: 1}
+    - _ShadowTint: {r: 0.066, g: 0.087, b: 0.13200001, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
