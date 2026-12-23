@@ -168,6 +168,7 @@ namespace LostInFolds.Dungeon
         private string _currentIntroAnim;
         private Vector3 _origVisualLocalPos;
         private Quaternion _origVisualLocalRot;
+        private PaperBackingView _paperBacking;
 
         private void Awake()
         {
@@ -175,6 +176,7 @@ namespace LostInFolds.Dungeon
             if (inputReader == null && player != null) inputReader = player.GetComponent<PlayerInputReader>();
             if (kimiAnimator == null && player != null) kimiAnimator = player.GetComponentInChildren<Animator>(true);
             if (kimiAnimatorView == null && player != null) kimiAnimatorView = player.GetComponentInChildren<KimiAnimatorView>(true);
+            if (player != null) _paperBacking = player.GetComponentInChildren<PaperBackingView>(true);
             if (mainCamera == null) mainCamera = Camera.main;
 
             DisableForeignCamerasAndListeners();
@@ -223,6 +225,7 @@ namespace LostInFolds.Dungeon
 
             CacheKimiRenderers();
             SetKimiVisible(false);
+            SetPaperBackingEnabled(false);
 
             if (carriageCollider != null) carriageCollider.enabled = false;
             if (inputReader != null) inputReader.enabled = false;
@@ -292,15 +295,14 @@ namespace LostInFolds.Dungeon
         }
 
         // -------------------------------------------------------------------------
-        // ACT I : MULTI-SHOT PROCESSING CONSCIOUSNESS INSIDE THE WRECKED COCKPIT
+        // ACT I : COHERENT 3-BEAT COCKPIT SEQUENCE (PANEL 01 -> PANEL 02 -> PANEL 03)
         // -------------------------------------------------------------------------
         private void UpdateCockpitMultiShotPhase(float dt)
         {
-            const float shot1End = 2.45f;
-            const float shot2End = 4.50f;
-            const float shot3End = 6.45f;
-            const float shot4End = 8.55f;
-            const float shot5End = 10.50f;
+            const float shot1End = 2.45f; // Panel 01: FPP Blackout & Muffled Alarm
+            const float shot2End = 6.20f; // Panel 02: Single 3rd-Person Wide (Kimi + Console + Pulled Brake Lever)
+            const float shot3End = 8.55f; // Panel 03: FPP Rear Glance & Walk to Jammed Airlock Crack
+            const float burstTime = 4.20f;
 
             // BookPageTurnController.PlayIntro() re-enables player ~1.2s after Start; keep Act I gravity locked until door breach
             if (player.enabled) player.enabled = false;
@@ -312,29 +314,30 @@ namespace LostInFolds.Dungeon
             float t = _phaseElapsed;
 
             // Keep heartbeat & muffled cutoff evolving smoothly during Act I
-            if (t < 5.15f && _totalElapsed >= _nextHeartbeatTime)
+            if (t < burstTime && _totalElapsed >= _nextHeartbeatTime)
             {
                 if (_ringingSource != null && _proceduralHeartClip != null)
                 {
-                    _ringingSource.PlayOneShot(_proceduralHeartClip, Mathf.Lerp(0.75f, 0.35f, t / 5.15f));
+                    _ringingSource.PlayOneShot(_proceduralHeartClip, Mathf.Lerp(0.75f, 0.35f, t / burstTime));
                 }
                 _nextHeartbeatTime = _totalElapsed + 1.08f;
             }
 
-            float targetCutoff = _blackoutBurstTriggered ? 22000f : Mathf.Lerp(340f, 820f, Mathf.Clamp01(t / 5.15f));
+            float targetCutoff = _blackoutBurstTriggered ? 22000f : Mathf.Lerp(340f, 820f, Mathf.Clamp01(t / burstTime));
             SetAudioLowPassCutoff(Mathf.MoveTowards(_currentCutoff, targetCutoff, dt * (_blackoutBurstTriggered ? 42000f : 350f)));
             if (_ringingSource != null)
             {
                 _ringingSource.volume = Mathf.MoveTowards(_ringingSource.volume, _blackoutBurstTriggered ? 0f : 0.22f, dt * 0.35f);
             }
 
-            // Shot 1 (0.00 - 2.45s): FPP Pitch Darkness -> Sluggish Red Alarm Blink
+            // Panel 01 (0.00 - 2.45s): FPP Pitch Darkness -> Sluggish Red Alarm Blink toward Sparking Console
             if (t < shot1End)
             {
                 if (_activeCabinShot != 1)
                 {
                     _activeCabinShot = 1;
                     SetKimiVisible(false);
+                    SetPaperBackingEnabled(false);
                     SetActiveVcam(vcamBlackout, 0f, true);
                 }
 
@@ -344,14 +347,15 @@ namespace LostInFolds.Dungeon
                 return;
             }
 
-            // Shot 2 (2.45 - 4.50s): 3rd-Person Close-Up of Kimi Kneeling/Slumped Processing Consciousness
+            // Panel 02 (2.45 - 6.20s): Single Coherent 3rd-Person Medium-Wide Shot Inside Cockpit
             if (t < shot2End)
             {
                 if (_activeCabinShot != 2)
                 {
                     _activeCabinShot = 2;
                     ClearFadeOverlay();
-                    PositionKimiInCockpit(new Vector3(-0.18f, -1.62f, -1.45f), carriageRoot.TransformPoint(new Vector3(0f, -0.78f, -3.48f)), true);
+                    PositionKimiInCockpit(new Vector3(-0.08f, -1.62f, -2.02f), carriageRoot.TransformPoint(new Vector3(-0.35f, -0.78f, -3.45f)), true);
+                    SetPaperBackingEnabled(false);
                     SetKimiVisible(true);
                     PlayIntroAnim("KneelFloor", 0.08f);
                     SetActiveVcam(vcamCabin3rdPerson, 0f, true);
@@ -359,32 +363,15 @@ namespace LostInFolds.Dungeon
                 }
 
                 float p = (t - shot1End) / (shot2End - shot1End);
-                Vector3 camPos = carriageRoot.TransformPoint(new Vector3(0.84f - p * 0.14f, -0.68f + p * 0.06f, -2.72f));
-                Vector3 kimiChest = player.transform.position + Vector3.up * 0.90f;
-                SetVcamPose(vcamCabin3rdPerson, camPos, Quaternion.LookRotation((kimiChest - camPos).normalized, Vector3.up) * Quaternion.Euler(0f, 0f, 4f), Mathf.Lerp(50f, 45f, p));
-                SetNoiseGain(cabin3rdNoise, 0.25f);
-                SetSubtitle("...Kepalaku... apa kereta ini baru saja terjatuh?", Mathf.Clamp01(p * 2.5f));
-                return;
-            }
 
-            // Shot 3 (4.50 - 6.45s): Back to FPP Staring at Console -> Sudden Korsleting Explosion Burst!
-            if (t < shot3End)
-            {
-                if (_activeCabinShot != 3)
-                {
-                    _activeCabinShot = 3;
-                    SetKimiVisible(false);
-                    SetNoiseGain(cabin3rdNoise, 0f);
-                    SetActiveVcam(vcamBlackout, 0f, true);
-                }
-
-                float p = (t - shot2End) / (shot3End - shot2End);
-                if (!_blackoutBurstTriggered && t >= 5.15f)
+                // Spark explosion & hearing recovery midway through Panel 02 -> Kimi flinches & pushes up
+                if (!_blackoutBurstTriggered && t >= burstTime)
                 {
                     _blackoutBurstTriggered = true;
                     _fireFlashBoost = 3.2f;
-                    _caSpike = 0.90f;
+                    _caSpike = 0.85f;
                     PlayOneShot(sparkBurstClip != null ? sparkBurstClip : pryBumpClip, 0.96f);
+                    PlayIntroAnim("HitFlinch", 0.06f);
                     if (_bgmSource != null && suspenseBgmClip != null && !_bgmSource.isPlaying)
                     {
                         _bgmSource.clip = suspenseBgmClip;
@@ -393,52 +380,41 @@ namespace LostInFolds.Dungeon
                     }
                 }
 
-                float flinch = _blackoutBurstTriggered ? Mathf.Exp(-Mathf.Max(0f, t - 5.15f) * 4.5f) * 0.20f : 0f;
-                Vector3 eyePos = carriageRoot.TransformPoint(new Vector3(-0.14f - flinch * 0.2f, -0.78f - flinch * 0.15f, -1.25f + flinch));
-                Vector3 consoleWorld = cockpitConsoleLookTarget != null ? cockpitConsoleLookTarget.position : carriageRoot.TransformPoint(new Vector3(0.05f, -0.78f, -3.35f));
-                Quaternion rot = Quaternion.LookRotation((consoleWorld - eyePos).normalized, Vector3.up) * Quaternion.Euler(0f, 0f, Mathf.Lerp(14f, 4f, p) - flinch * 16f);
-                SetVcamPose(vcamBlackout, eyePos, rot, Mathf.Lerp(68f, 62f, p) + flinch * 18f);
-                SetNoiseGain(blackoutNoise, 0.22f + (_blackoutBurstTriggered ? Mathf.Exp(-Mathf.Max(0f, t - 5.15f) * 3.8f) * 1.85f : 0f));
-                SetSubtitle(string.Empty, 0f);
-                return;
-            }
-
-            // Shot 4 (6.45 - 8.55s): 3rd-Person Side Shot -> Kimi Pushes Up & Glances at Pulled Red Brake Lever
-            if (t < shot4End)
-            {
-                if (_activeCabinShot != 4)
-                {
-                    _activeCabinShot = 4;
-                    SetNoiseGain(blackoutNoise, 0f);
-                    PositionKimiInCockpit(new Vector3(-0.12f, -1.62f, -1.20f), carriageRoot.TransformPoint(new Vector3(-0.56f, -0.75f, -3.12f)), true);
-                    SetKimiVisible(true);
-                    PlayIntroAnim("HitFlinch", 0.05f);
-                    SetActiveVcam(vcamCabin3rdPerson, 0f, true);
-                }
-
-                float p = (t - shot3End) / (shot4End - shot3End);
-                if (!_shot4CrouchDone && p > 0.28f)
+                if (_blackoutBurstTriggered && !_shot4CrouchDone && t >= burstTime + 0.45f)
                 {
                     _shot4CrouchDone = true;
                     PlayIntroAnim("CrouchRecover", 0.25f);
                     PlayOneShot(footstepClip, 0.65f);
                 }
 
-                Vector3 leverWorld = carriageRoot.TransformPoint(new Vector3(-0.56f, -0.75f, -3.12f));
-                Vector3 camPos = carriageRoot.TransformPoint(new Vector3(1.12f, -0.76f + p * 0.16f, -2.25f));
-                Vector3 focus = Vector3.Lerp(player.transform.position + Vector3.up * 0.92f, leverWorld, Mathf.Sin(p * Mathf.PI) * 0.45f);
-                SetVcamPose(vcamCabin3rdPerson, camPos, Quaternion.LookRotation((focus - camPos).normalized, Vector3.up), Mathf.Lerp(48f, 44f, p));
-                SetNoiseGain(cabin3rdNoise, 0.30f);
-                SetSubtitle("Rem darurat sudah ditarik penuh... tapi keretanya terbelah!", Mathf.Clamp01(p * 2.2f));
+                // Wide indoor cockpit angle showing Kimi, smoking console & pulled red brake lever together
+                Vector3 camPos = carriageRoot.TransformPoint(new Vector3(1.36f - p * 0.14f, -0.34f + p * 0.06f, -1.18f - p * 0.10f));
+                Vector3 focusLocal = _blackoutBurstTriggered
+                    ? new Vector3(-0.32f, -0.86f, -2.75f)
+                    : new Vector3(-0.18f, -0.88f, -2.55f);
+                Vector3 focus = carriageRoot.TransformPoint(focusLocal);
+                float burstShake = _blackoutBurstTriggered ? Mathf.Exp(-Mathf.Max(0f, t - burstTime) * 4.2f) * 1.45f : 0f;
+
+                SetVcamPose(vcamCabin3rdPerson, camPos, Quaternion.LookRotation((focus - camPos).normalized, Vector3.up), Mathf.Lerp(58f, 52f, p));
+                SetNoiseGain(cabin3rdNoise, 0.22f + burstShake);
+
+                if (!_blackoutBurstTriggered)
+                {
+                    SetSubtitle("...Kepalaku... apa kereta ini baru saja terjatuh?", Mathf.Clamp01(p * 3.5f));
+                }
+                else
+                {
+                    SetSubtitle("Rem darurat sudah ditarik... tapi keretanya terbelah!", Mathf.Clamp01((t - burstTime) * 2.2f));
+                }
                 return;
             }
 
-            // Shot 5 (8.55 - 10.50s): Back to FPP -> Glance at Torn Rear Coupling & Limp to Jammed Airlock
-            if (t < shot5End)
+            // Panel 03 Opening (6.20 - 8.55s): Back to FPP -> Glance at Torn Rear Coupling & Walk to Airlock Crack
+            if (t < shot3End)
             {
-                if (_activeCabinShot != 5)
+                if (_activeCabinShot != 3)
                 {
-                    _activeCabinShot = 5;
+                    _activeCabinShot = 3;
                     SetKimiVisible(false);
                     SetNoiseGain(cabin3rdNoise, 0f);
                     SetActiveVcam(vcamFppAction, 0f, true);
@@ -447,15 +423,15 @@ namespace LostInFolds.Dungeon
                     _glanceStep3Played = false;
                 }
 
-                float p = (t - shot4End) / (shot5End - shot4End);
+                float p = (t - shot2End) / (shot3End - shot2End);
                 Vector3 rearBreakWorld = carriageRoot.TransformPoint(new Vector3(0f, -0.25f, 3.25f));
                 Vector3 doorWorld = jammedDoorLeaf != null ? jammedDoorLeaf.position : carriageRoot.TransformPoint(new Vector3(2.14f, -0.28f, 1.45f));
 
                 Vector3 localEye;
                 Vector3 lookTarget;
-                if (p < 0.45f)
+                if (p < 0.42f)
                 {
-                    float gp = Mathf.SmoothStep(0f, 1f, p / 0.45f);
+                    float gp = Mathf.SmoothStep(0f, 1f, p / 0.42f);
                     if (!_glanceStep1Played && gp > 0.20f)
                     {
                         _glanceStep1Played = true;
@@ -466,7 +442,7 @@ namespace LostInFolds.Dungeon
                 }
                 else
                 {
-                    float wp = Mathf.SmoothStep(0f, 1f, (p - 0.45f) / 0.55f);
+                    float wp = Mathf.SmoothStep(0f, 1f, (p - 0.42f) / 0.58f);
                     if (!_glanceStep2Played && wp > 0.22f)
                     {
                         _glanceStep2Played = true;
@@ -485,7 +461,7 @@ namespace LostInFolds.Dungeon
 
                 Vector3 worldPos = carriageRoot.TransformPoint(localEye);
                 SetVcamPose(vcamFppAction, worldPos, Quaternion.LookRotation((lookTarget - worldPos).normalized, Vector3.up), Mathf.Lerp(65f, 64f, p));
-                SetNoiseGain(fppActionNoise, 0.45f);
+                SetNoiseGain(fppActionNoise, 0.42f);
                 return;
             }
 
@@ -629,14 +605,14 @@ namespace LostInFolds.Dungeon
         }
 
         // -------------------------------------------------------------------------
-        // ACT II : FPP STUMBLE -> 3RD-PERSON COLLAPSE ("TERSUNGKUR") -> LOOK AROUND -> WALK
+        // ACT II : PANEL 05 STUMBLE -> PANEL 06 TERSUNGKUR -> PANEL 07 LOOK -> PANEL 08 PULLBACK
         // -------------------------------------------------------------------------
         private void UpdateOutsideRecoveryPhase(float dt)
         {
-            const float shot7End = 1.50f;  // FPP Stumble Out + Daylight Shader Swap
-            const float shot8End = 3.70f;  // 3rd-Person Collapse ("Tersungkur") onto knees on grass
-            const float shot9End = 6.50f;  // Look around at crashed space train & sketchbook world
-            const float pullbackDuration = 2.40f; // Hero orbit out to FollowCameraController
+            const float shot7End = 1.30f;  // Panel 05: FPP Stumble Out + Daylight Shader Swap
+            const float shot8End = 3.80f;  // Panel 06: 3rd-Person Collapse ("Tersungkur") onto Knees & Hands on Grass
+            const float shot9End = 6.60f;  // Panel 07: Rise & Look around at crashed train & sketchbook world
+            const float pullbackDuration = 2.40f; // Panel 08: Walk + Hero orbit out to FollowCameraController
             const float shaderSwitchTime = 0.22f;
 
             float t = _phaseElapsed;
@@ -711,7 +687,7 @@ namespace LostInFolds.Dungeon
                 float weave = Mathf.Sin(t * 7.8f) * 0.48f;
                 player.SetScriptedWorldMove((dir.normalized + new Vector3(0f, 0f, weave)).normalized, true);
 
-                float dropDown = t > 1.15f ? Mathf.SmoothStep(0f, 0.42f, (t - 1.15f) / (shot7End - 1.15f)) : 0f;
+                float dropDown = t > 0.92f ? Mathf.SmoothStep(0f, 0.44f, (t - 0.92f) / (shot7End - 0.92f)) : 0f;
                 float roll = Mathf.Sin(t * 7.2f) * 6.5f;
                 float bob = Mathf.Sin(t * 10.5f) * 0.06f;
                 Vector3 eyePos = player.transform.position + new Vector3(0.05f, 1.32f + bob - dropDown, Mathf.Sin(t * 7f) * 0.06f);
@@ -722,7 +698,7 @@ namespace LostInFolds.Dungeon
                 return;
             }
 
-            // Shot 8 (1.50 - 3.70s): 3rd-Person Low-Angle Hero Cut -> Kimi Collapses ("Tersungkur") onto Grass!
+            // Panel 06 (1.30 - 3.80s): 3rd-Person Low-Angle Hero Cut -> Kimi Collapsed ("Tersungkur") on Grass
             if (t < shot8End)
             {
                 if (_activeOutsideShot != 8)
@@ -730,8 +706,9 @@ namespace LostInFolds.Dungeon
                     _activeOutsideShot = 8;
                     player.ClearScriptedMove();
                     player.enabled = false;
-                    player.transform.rotation = Quaternion.Euler(0f, 92f, 0f);
+                    player.transform.rotation = Quaternion.Euler(0f, 118f, 0f);
                     SetFppHandsActive(false);
+                    SetPaperBackingEnabled(false);
                     SetKimiVisible(true);
                     PlayIntroAnim("HitFlinch", 0.04f);
                     PlayOneShot(powerOutageClip, 0.42f);
@@ -740,29 +717,36 @@ namespace LostInFolds.Dungeon
                 }
 
                 float p = (t - shot7End) / (shot8End - shot7End);
-                // Smoothly drop from HitFlinch right into low kneeling CrouchRecover ("tersungkur" panting on grass, avoiding wide-leg Death01 start)
-                if (!_collapseRecoveredPose && (t - shot7End) >= 0.18f)
+                // Drop from stumble straight onto knees resting hands forward ("tersungkur"), keeping PaperBacking off in close-up
+                if (!_collapseRecoveredPose && (t - shot7End) >= 0.15f)
                 {
                     _collapseRecoveredPose = true;
-                    PlayIntroAnim("CrouchRecover", 0.22f);
+                    PlayIntroAnim("KneelFloor", 0.24f);
+                }
+                if (kimiAnimator != null)
+                {
+                    float pitchT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - shot7End - 0.15f) / 0.35f));
+                    kimiAnimator.transform.localRotation = _origVisualLocalRot * Quaternion.Euler(14f * pitchT, 0f, 0f);
                 }
 
-                Vector3 camPos = player.transform.position + Vector3.Lerp(new Vector3(3.8f, 0.72f, -2.9f), new Vector3(4.1f, 0.88f, -2.5f), p);
-                Vector3 focus = player.transform.position + Vector3.up * 0.68f;
+                Vector3 camPos = player.transform.position + Vector3.Lerp(new Vector3(4.25f, 0.65f, -2.55f), new Vector3(4.55f, 0.78f, -2.25f), p);
+                Vector3 focus = player.transform.position + Vector3.up * 0.56f;
                 SetVcamPose(vcamOutsideCollapse, camPos, Quaternion.LookRotation((focus - camPos).normalized, Vector3.up), Mathf.Lerp(47f, 43f, p));
-                SetNoiseGain(collapseNoise, 0.25f);
+                SetNoiseGain(collapseNoise, 0.22f);
                 SetSubtitle("Ugh... kakiku lemas... syukurlah aku masih hidup.", Mathf.Clamp01(p * 2.2f));
                 return;
             }
 
-            // Shot 9 (3.70 - 6.50s): Over-Shoulder Orbit -> Rises Slowly & Looks Around at Crashed Space Train & World
+            // Panel 07 (3.80 - 6.60s): Over-Shoulder Orbit -> Rises Slowly & Looks Around at Crashed Space Train & World
             if (t < shot9End)
             {
                 if (_activeOutsideShot != 9)
                 {
                     _activeOutsideShot = 9;
                     SetNoiseGain(collapseNoise, 0f);
-                    PlayIntroAnim("Idle", 0.48f);
+                    if (kimiAnimator != null) kimiAnimator.transform.localRotation = _origVisualLocalRot;
+                    SetPaperBackingEnabled(true);
+                    PlayIntroAnim("Idle", 0.45f);
                     SetActiveVcam(vcamLookAroundPullback, 0.45f, false);
                 }
 
@@ -1175,6 +1159,7 @@ namespace LostInFolds.Dungeon
             SetVcamPriority(vcamLookAroundPullback, 10);
 
             SetKimiVisible(true);
+            SetPaperBackingEnabled(true);
             if (carriageCollider != null) carriageCollider.enabled = true;
 
             if (player != null)
@@ -1255,6 +1240,14 @@ namespace LostInFolds.Dungeon
             for (int i = 0; i < _kimiRenderers.Length; i++)
             {
                 if (_kimiRenderers[i] != null) _kimiRenderers[i].enabled = visible;
+            }
+        }
+
+        private void SetPaperBackingEnabled(bool enabledBacking)
+        {
+            if (_paperBacking != null)
+            {
+                _paperBacking.enabled = enabledBacking;
             }
         }
 
