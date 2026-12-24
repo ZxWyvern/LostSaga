@@ -51,6 +51,9 @@ namespace LostInFolds.Player
         private bool _hasScriptedMove;
         private Vector3 _scriptedWorldDirection;
         private bool _scriptedWalkSpeed;
+        private bool _isScripted;
+        private Vector3 _scriptVelocity;
+        private Vector3 _scriptLookPoint;
 
         public bool IsDodging => _dodgeTimeRemaining > 0f;
         public bool IsInvulnerable => _iFrameTimeRemaining > 0f;
@@ -110,7 +113,7 @@ namespace LostInFolds.Player
             UpdateTimers(dt);
             UpdateAimDirection();
 
-            if (_inputReader != null && _inputReader.DodgePressedThisFrame)
+            if (!_isScripted && _inputReader != null && _inputReader.DodgePressedThisFrame)
             {
                 _dodgeBuffer.SetDuration(_tuningConfig != null ? _tuningConfig.InputBufferSeconds : 0.12f);
                 _dodgeBuffer.Buffer();
@@ -156,6 +159,20 @@ namespace LostInFolds.Player
         {
             _hasScriptedMove = false;
             _scriptedWorldDirection = Vector3.zero;
+        }
+
+        /// <summary>A cutscene moves Kimi instead of the player, with the same movement and animation. Call again to change it.</summary>
+        public void SetScript(Vector3 velocity, Vector3 lookPoint)
+        {
+            _isScripted = true;
+            _scriptVelocity = velocity;
+            _scriptLookPoint = lookPoint;
+        }
+
+        /// <summary>Gives control back to the player.</summary>
+        public void ClearScript()
+        {
+            _isScripted = false;
         }
 
         private Vector3 ApplyRootMotion(Vector3 inputVelocity)
@@ -289,6 +306,12 @@ namespace LostInFolds.Player
                 return _scriptedWorldDirection * scriptedSpeed;
             }
 
+            if (_isScripted)
+            {
+                IsRunning = false;
+                return _scriptVelocity;
+            }
+
             Vector2 move = _inputReader != null ? _inputReader.MoveInput : Vector2.zero;
             Vector3 moveDirection = ToWorldDirection(move);
             if (moveDirection.sqrMagnitude > 1f)
@@ -342,6 +365,12 @@ namespace LostInFolds.Player
                 return;
             }
 
+            if (_isScripted)
+            {
+                AimAt(_scriptLookPoint);
+                return;
+            }
+
             if (_inputReader == null)
             {
                 return;
@@ -362,15 +391,18 @@ namespace LostInFolds.Player
 
             if (groundPlane.Raycast(ray, out float enterDistance))
             {
-                Vector3 targetPoint = ray.GetPoint(enterDistance);
-                Vector3 flatDelta = targetPoint - transform.position;
-                flatDelta.y = 0f;
+                AimAt(ray.GetPoint(enterDistance));
+            }
+        }
 
-                if (flatDelta.sqrMagnitude > 0.001f)
-                {
-                    _aimDirection = flatDelta.normalized;
-                    _aimDistance = flatDelta.magnitude;
-                }
+        private void AimAt(Vector3 targetPoint)
+        {
+            Vector3 flatDelta = targetPoint - transform.position;
+            flatDelta.y = 0f;
+            if (flatDelta.sqrMagnitude > 0.001f)
+            {
+                _aimDirection = flatDelta.normalized;
+                _aimDistance = flatDelta.magnitude;
             }
         }
 
