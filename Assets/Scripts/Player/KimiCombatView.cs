@@ -8,12 +8,12 @@ using UnityEngine;
 namespace LostInFolds.Player
 {
     /// <summary>
-    /// Shows combat on Kimi: the right arm points the stapler while shooting, the left arm sweeps the ruler,
-    /// hits squash the cut-out and flash red, and lost health fades the paper.
+    /// Shows combat on Kimi: both hands bring the stapler up while shooting, the left hand draws the ruler from the
+    /// back for a swing, hits squash the cut-out and flash red, and lost health fades the paper.
     /// Runs after <see cref="KimiAnimatorView"/> and only touches the arms, so both can pose the same body.
     /// </summary>
     [DefaultExecutionOrder(100)]
-    [RequireComponent(typeof(Animator))]
+    [RequireComponent(typeof(Animator), typeof(KimiAnimatorView))]
     public sealed class KimiCombatView : MonoBehaviour
     {
         private static readonly int FadeAmountId = Shader.PropertyToID("_FadeAmount");
@@ -25,9 +25,17 @@ namespace LostInFolds.Player
         [SerializeField] private PlayerHealth _playerHealth;
         [SerializeField] private StaplePistol _staplePistol;
         [SerializeField] private RulerSlash _rulerSlash;
-        [SerializeField] private Transform _muzzlePoint;
         [SerializeField] private GameManager _gameManager;
         [SerializeField] private AccessibilitySettings _accessibilitySettings;
+
+        [Header("Weapons (grips: +Z along the fingers, +Y towards the thumb)")]
+        [Tooltip("On the right hand. The stapler is inside it.")]
+        [SerializeField] private Transform _pistolGrip;
+        [Tooltip("On the left hand. The ruler is moved into it for a swing.")]
+        [SerializeField] private Transform _rulerGrip;
+        [Tooltip("On the torso. The ruler rests here.")]
+        [SerializeField] private Transform _rulerBack;
+        [SerializeField] private Transform _ruler;
 
         [Header("Paper Cadence")]
         [SerializeField, Range(4f, 60f)] private float _posesPerSecond = 16f;
@@ -36,48 +44,71 @@ namespace LostInFolds.Player
         [SerializeField, Min(0.01f)] private float _aimHoldSeconds = 0.5f;
         [SerializeField, Min(0.01f)] private float _aimLowerSeconds = 0.2f;
         [SerializeField, Min(0.01f)] private float _recoilSeconds = 0.14f;
-        [SerializeField, Range(0f, 90f)] private float _recoilLiftDegrees = 28f;
+        [SerializeField, Range(0f, 90f)] private float _recoilLiftDegrees = 18f;
+        [Tooltip("How far a shot pushes the stapler and the whole body back.")]
         [SerializeField, Min(0f)] private float _recoilKickBack = 0.06f;
+        [SerializeField] private PistolAimPose _aimPose = new PistolAimPose();
+        [Tooltip("Place of the left hand on the stapler, seen from its grip.")]
+        [SerializeField] private Vector3 _supportOffset = new Vector3(-0.045f, -0.05f, 0.05f);
+        [Tooltip("The left hand lets go when the stapler points farther to the right of the chest than this.")]
+        [SerializeField, Range(0f, 180f)] private float _maxSupportAngle = 55f;
+        [SerializeField, Min(0.01f)] private float _supportSeconds = 0.12f;
 
         [Header("Ruler Slash")]
         [SerializeField, Min(0.01f)] private float _slashSeconds = 0.26f;
-        [Tooltip("Arm angle around the aim direction at the start and end of the sweep. Negative is left.")]
-        [SerializeField] private Vector2 _slashSweepDegrees = new Vector2(-100f, 65f);
+        [Tooltip("Time the ruler stays out. A slash within this time swings back the other way.")]
+        [SerializeField, Min(0.01f)] private float _rulerHoldSeconds = 0.24f;
+        [Tooltip("Time to put the ruler on the back.")]
+        [SerializeField, Min(0.01f)] private float _sheatheSeconds = 0.16f;
+        [SerializeField, Min(0.01f)] private float _armLowerSeconds = 0.14f;
+        [SerializeField] private RulerSwingPose _swingPose = new RulerSwingPose();
+        [Tooltip("How far the torso turns with the swing, to each side.")]
+        [SerializeField, Range(0f, 60f)] private float _swingTwistDegrees = 32f;
 
         [Header("Getting Hit")]
         [SerializeField, Min(0.01f)] private float _hitSeconds = 0.22f;
         [SerializeField] private Vector3 _hitScale = new Vector3(1.14f, 0.84f, 1.14f);
 
+        // Elbows hang down and a little outwards, seen from the direction of the weapon.
+        private static readonly Vector3 RightElbowSide = new Vector3(0.5f, -1f, -0.2f);
+        private static readonly Vector3 LeftElbowSide = new Vector3(-0.6f, -1f, -0.1f);
+        private static readonly Vector3 SheatheElbowSide = new Vector3(-1f, 0.6f, 0.4f);
+        private static readonly Quaternion SupportTurn = Quaternion.Euler(0f, 35f, 0f);
+        private const int ReachSteps = 4;
+
         private readonly SteppedAnimationClock _clock = new SteppedAnimationClock();
+        private KimiAnimatorView _animatorView;
         private CombatPoseModel _model;
-        private ProceduralBone[] _rightArm;
-        private ProceduralBone[] _leftArm;
-        private Transform _rightHand;
-        private Transform _leftHand;
+        private RulerSwingModel _swing;
+        private ProceduralArm _rightArm;
+        private ProceduralArm _leftArm;
         private Renderer[] _renderers;
         private MaterialPropertyBlock _properties;
         private Vector3 _baseLocalPosition;
         private IDisposable _damageSubscription;
         private bool _wasSlashing;
         private bool _wasHit;
+        private bool _showsNow;
         private HeldPose _held;
 
         private void Awake()
         {
-            var animator = GetComponent<Animator>();
-            _rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-            _leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
             if (_playerController == null || _playerHealth == null || _staplePistol == null || _rulerSlash == null
-                || _muzzlePoint == null || _gameManager == null || _rightHand == null || _leftHand == null)
+                || _gameManager == null || _pistolGrip == null || _rulerGrip == null || _rulerBack == null || _ruler == null)
             {
                 Debug.LogError("KimiCombatView is missing references.", this);
                 enabled = false;
                 return;
             }
 
-            _rightArm = CreateArm(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm);
-            _leftArm = CreateArm(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm);
-            _model = new CombatPoseModel(_aimHoldSeconds, _aimLowerSeconds, _recoilSeconds, _slashSeconds, _hitSeconds);
+            var animator = GetComponent<Animator>();
+            _animatorView = GetComponent<KimiAnimatorView>();
+            _rightArm = CreateArm(
+                animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, _pistolGrip);
+            _leftArm = CreateArm(
+                animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, _rulerGrip);
+            _model = new CombatPoseModel(_aimHoldSeconds, _aimLowerSeconds, _recoilSeconds, _hitSeconds);
+            _swing = new RulerSwingModel(_slashSeconds, _rulerHoldSeconds, _sheatheSeconds, _armLowerSeconds);
             _renderers = GetComponentsInChildren<Renderer>(true);
             _properties = new MaterialPropertyBlock();
             _baseLocalPosition = transform.localPosition;
@@ -91,6 +122,7 @@ namespace LostInFolds.Player
             }
 
             _model.Reset();
+            _swing.Reset();
             _held = default;
             _staplePistol.OnFired += HandleFired;
             SubscribeToDamage();
@@ -107,6 +139,9 @@ namespace LostInFolds.Player
             if (_model != null)
             {
                 _staplePistol.OnFired -= HandleFired;
+                _animatorView.FacesAim = false;
+                _animatorView.SwingTwist = 0f;
+                PutRulerIn(_rulerBack);
             }
 
             _damageSubscription?.Dispose();
@@ -132,54 +167,160 @@ namespace LostInFolds.Player
         private void HandleFired()
         {
             _model.Shoot();
+            _showsNow = true;
+        }
+
+        /// <summary>Swings the ruler once. Visual only; also used to show that Kimi has just got it.</summary>
+        public void SwingRuler()
+        {
+            _swing.Swing();
+            _showsNow = true;
+        }
+
+        /// <summary>Picks the next pose before the body is posed, because the torso helps to aim and to swing.</summary>
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            DetectSlash();
+            _model.Tick(dt);
+            _swing.Tick(dt);
+            float step = _clock.Tick(dt, _posesPerSecond, _showsNow);
+            _showsNow = false;
+            if (step > 0f)
+            {
+                HoldCurrentPose(step);
+            }
         }
 
         private void LateUpdate()
         {
-            float dt = Time.deltaTime;
-            if (dt > 0f)
-            {
-                DetectSlash();
-                _model.Tick(dt);
-                if (_clock.Tick(dt, _posesPerSecond) > 0f)
-                {
-                    HoldCurrentPose();
-                }
-            }
-
-            // The Animator may leave the bones alone while it holds a pose, so apply the gesture every frame.
-            Vector3 toMuzzle = _muzzlePoint.position + _held.Aim * 0.3f - _rightArm[0].Bone.position;
-            Vector3 side = Vector3.Cross(Vector3.up, _held.Aim);
-            Vector3 aimed = Quaternion.AngleAxis(-_held.Recoil * _recoilLiftDegrees, side) * toMuzzle;
-            PoseArm(_rightArm, _rightHand, aimed, _held.AimWeight);
-            PoseArm(_leftArm, _leftHand, Quaternion.AngleAxis(_held.SlashYaw, Vector3.up) * _held.Aim + Vector3.down * 0.25f, _held.SlashWeight);
-
             transform.localPosition = _baseLocalPosition;
             transform.position -= _held.Aim * (_held.Recoil * _recoilKickBack);
             ApplyHit();
+            PoseArms();
         }
 
         private void DetectSlash()
         {
             if (_rulerSlash.IsSlashing && !_wasSlashing)
             {
-                _model.Slash();
+                SwingRuler();
             }
 
             _wasSlashing = _rulerSlash.IsSlashing;
         }
 
-        private void HoldCurrentPose()
+        private void HoldCurrentPose(float step)
         {
-            // Rolling tucks the arms in.
-            float free = _playerController.IsDodging ? 0f : 1f;
+            // Rolling tucks the arms in; climbing and page turns pose the whole body.
+            float free = _playerController.enabled && !_playerController.IsDodging ? 1f : 0f;
             _held.Aim = _playerController.AimDirection;
             _held.AimWeight = _model.AimWeight * free;
             _held.Recoil = _model.Recoil * free;
-            _held.SlashWeight = _model.IsSlashing ? free : 0f;
-            _held.SlashYaw = Mathf.Lerp(_slashSweepDegrees.x, _slashSweepDegrees.y, _model.SlashProgress);
+            _held.SwingWeight = _swing.ArmWeight * free;
+            _held.SwingPosition = _swing.Position;
+            _held.IsRulerDrawn = _swing.IsDrawn && free > 0f;
             _held.Hit = _model.Hit;
+
+            bool supports = _held.AimWeight > 0f && _held.SwingWeight <= 0f && CanLeftHandReachStapler();
+            _held.SupportWeight = Mathf.Min(
+                _held.AimWeight, Mathf.MoveTowards(_held.SupportWeight, supports ? 1f : 0f, step / _supportSeconds));
+
+            _animatorView.FacesAim = _held.AimWeight > 0f || _held.IsRulerDrawn;
+            _animatorView.SwingTwist = _held.IsRulerDrawn
+                ? Mathf.Lerp(-_swingTwistDegrees, _swingTwistDegrees, _held.SwingPosition)
+                : 0f;
+            PutRulerIn(_held.IsRulerDrawn ? _rulerGrip : _rulerBack);
             ShowPaperState();
+        }
+
+        private bool CanLeftHandReachStapler()
+        {
+            float aimYaw = Mathf.Atan2(_held.Aim.x, _held.Aim.z) * Mathf.Rad2Deg;
+            return Mathf.DeltaAngle(_animatorView.TorsoYaw, aimYaw) < _maxSupportAngle;
+        }
+
+        private void PutRulerIn(Transform place)
+        {
+            if (_ruler.parent != place)
+            {
+                _ruler.SetParent(place, false);
+            }
+        }
+
+        /// <summary>The Animator may leave the bones alone while it holds a pose, so apply the gesture every frame.</summary>
+        private void PoseArms()
+        {
+            _rightArm.RestorePose();
+            _leftArm.RestorePose();
+
+            Quaternion toRoot = Quaternion.Inverse(transform.rotation);
+            Vector3 aim = toRoot * _held.Aim;
+            var torso = new TorsoFrame(
+                _leftArm.Shoulder,
+                _rightArm.Shoulder,
+                toRoot * (Quaternion.Euler(0f, _animatorView.TorsoYaw, 0f) * Vector3.forward),
+                toRoot * Vector3.up);
+            PoseStapler(torso, aim);
+            PoseRuler(torso, aim);
+
+            _rightArm.Commit();
+            _leftArm.Commit();
+        }
+
+        private void PoseStapler(TorsoFrame torso, Vector3 aim)
+        {
+            if (_held.AimWeight <= 0f)
+            {
+                return;
+            }
+
+            WeaponPose pose = _aimPose.Evaluate(torso, aim);
+            Quaternion rotation = pose.Rotation * Quaternion.Euler(-_held.Recoil * _recoilLiftDegrees, 0f, 0f);
+            Vector3 position = pose.Position - aim * (_held.Recoil * _recoilKickBack);
+            position = Vector3.Lerp(position, FindPlaceForBothHands(position, rotation), _held.SupportWeight);
+            _rightArm.Reach(position, rotation, pose.Rotation * RightElbowSide, _held.AimWeight);
+            _leftArm.Reach(
+                _rightArm.Grip + rotation * _supportOffset, rotation * SupportTurn, pose.Rotation * LeftElbowSide, _held.SupportWeight);
+        }
+
+        /// <summary>The shoulders sway a lot in a run, so shift the stapler to where both hands reach it.</summary>
+        private Vector3 FindPlaceForBothHands(Vector3 position, Quaternion rotation)
+        {
+            Vector3 support = rotation * _supportOffset;
+            for (int i = 0; i < ReachSteps; i++)
+            {
+                position = _leftArm.ClampToReach(position + support, rotation * SupportTurn) - support;
+                position = _rightArm.ClampToReach(position, rotation);
+            }
+
+            return position;
+        }
+
+        private void PoseRuler(TorsoFrame torso, Vector3 aim)
+        {
+            if (_held.SwingWeight <= 0f)
+            {
+                return;
+            }
+
+            if (_held.IsRulerDrawn)
+            {
+                WeaponPose pose = _swingPose.Evaluate(torso, aim, _held.SwingPosition);
+                _leftArm.Reach(pose.Position, pose.Rotation, Quaternion.LookRotation(aim, torso.Up) * LeftElbowSide, _held.SwingWeight);
+                return;
+            }
+
+            _leftArm.Reach(
+                transform.InverseTransformPoint(_rulerBack.position),
+                Quaternion.Inverse(transform.rotation) * _rulerBack.rotation,
+                Quaternion.LookRotation(torso.Forward, torso.Up) * SheatheElbowSide,
+                _held.SwingWeight);
         }
 
         private void ApplyHit()
@@ -205,42 +346,22 @@ namespace LostInFolds.Player
             }
         }
 
-        private static ProceduralBone[] CreateArm(Animator animator, HumanBodyBones upper, HumanBodyBones lower)
+        private ProceduralArm CreateArm(
+            Animator animator, HumanBodyBones upper, HumanBodyBones fore, HumanBodyBones hand, Transform grip)
         {
-            return new[]
-            {
-                new ProceduralBone(animator.GetBoneTransform(upper)), new ProceduralBone(animator.GetBoneTransform(lower))
-            };
-        }
-
-        /// <summary>Straightens the arm towards a direction. Weight 0 leaves the animated pose untouched.</summary>
-        private static void PoseArm(ProceduralBone[] arm, Transform hand, Vector3 direction, float weight)
-        {
-            arm[0].RestorePose();
-            arm[1].RestorePose();
-            if (weight > 0f)
-            {
-                PointBone(arm[0].Bone, arm[1].Bone.position, direction, weight);
-                PointBone(arm[1].Bone, hand.position, direction, weight);
-            }
-
-            arm[0].Commit();
-            arm[1].Commit();
-        }
-
-        private static void PointBone(Transform bone, Vector3 end, Vector3 direction, float weight)
-        {
-            Quaternion turn = Quaternion.FromToRotation(end - bone.position, direction);
-            bone.rotation = Quaternion.Slerp(Quaternion.identity, turn, weight) * bone.rotation;
+            return new ProceduralArm(
+                transform, animator.GetBoneTransform(upper), animator.GetBoneTransform(fore), animator.GetBoneTransform(hand), grip);
         }
 
         private struct HeldPose
         {
             public Vector3 Aim;
             public float AimWeight;
+            public float SupportWeight;
             public float Recoil;
-            public float SlashWeight;
-            public float SlashYaw;
+            public float SwingWeight;
+            public float SwingPosition;
+            public bool IsRulerDrawn;
             public float Hit;
         }
     }

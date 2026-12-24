@@ -95,7 +95,6 @@ namespace LostInFolds.Combat
             float speed = _tuningConfig != null ? _tuningConfig.PistolProjectileSpeed : 18f;
             float cooldown = _tuningConfig != null ? _tuningConfig.PistolFireCooldown : 0.22f;
 
-            Vector3 spawnPosition = _muzzlePoint != null ? _muzzlePoint.position : transform.position + transform.forward * 0.6f + Vector3.up * 0.6f;
             Vector3 direction = _playerController != null ? _playerController.AimDirection : transform.forward;
             direction.y = 0f;
             if (direction.sqrMagnitude <= 0.0001f)
@@ -103,6 +102,7 @@ namespace LostInFolds.Combat
                 direction = transform.forward;
             }
             direction.Normalize();
+            Vector3 spawnPosition = GetMuzzlePosition(direction);
 
             EnsurePool();
             Projectile bolt = _projectilePool != null
@@ -124,6 +124,19 @@ namespace LostInFolds.Combat
             {
                 _gameManager.EventBus.Publish(new PlayerShotEvent(spawnPosition, direction));
             }
+        }
+
+        /// <summary>
+        /// The body may still be turning towards the shot, but the stapler already points there:
+        /// keep the muzzle's height and distance, and take the direction of the shot.
+        /// </summary>
+        private Vector3 GetMuzzlePosition(Vector3 direction)
+        {
+            Vector3 offset = _muzzlePoint != null
+                ? _muzzlePoint.position - transform.position
+                : transform.forward * 0.6f + Vector3.up * 0.6f;
+            float distance = new Vector2(offset.x, offset.z).magnitude;
+            return transform.position + direction * distance + Vector3.up * offset.y;
         }
 
         private void EnsureBoltTrail(Projectile bolt)

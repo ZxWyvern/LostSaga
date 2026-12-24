@@ -55,6 +55,16 @@ namespace LostInFolds.Dungeon
         [SerializeField, Min(0f)] private float landingShake = 1.4f;
         [SerializeField, Min(0.1f)] private float shakeFadePerSecond = 5f;
 
+        [Header("After The Cutscene")]
+        [SerializeField] private OverheadTextView overheadText;
+        [Tooltip("Typed above Kimi's head, one by one, as soon as the player has control. Empty = silent.")]
+        [SerializeField, TextArea] private string[] linesAfterIntro =
+        {
+            "Huh... akhirnya bisa keluar juga.",
+            "Semuanya... terbuat dari kertas?",
+            "Coba jalan ke kanan dulu, deh."
+        };
+
         [Header("Audio")]
         [SerializeField] private AudioClip alarmClip;
         [SerializeField] private AudioClip sparkLoopClip;
@@ -159,6 +169,10 @@ namespace LostInFolds.Dungeon
 
             if (mainCamera == null) mainCamera = Camera.main;
             DisableForeignCamerasAndListeners();
+
+            // The book's pop-up would squash Kimi during the first moments of the cutscene.
+            var bookPages = FindFirstObjectByType<BookPageTurnController>();
+            if (bookPages != null) bookPages.PlaysPopUpIntro = false;
 
             if (followCamera == null && mainCamera != null) followCamera = mainCamera.GetComponent<FollowCameraController>();
             if (cinemachineBrain == null && mainCamera != null) cinemachineBrain = mainCamera.GetComponent<CinemachineBrain>();
@@ -540,6 +554,7 @@ namespace LostInFolds.Dungeon
         private void FinishIntro()
         {
             if (_completed) return;
+            bool hasPlayed = _isPlaying;
             _completed = true;
             _isPlaying = false;
             _waitingForDoorInteract = false;
@@ -578,6 +593,7 @@ namespace LostInFolds.Dungeon
             }
 
             CleanupAudioObjects();
+            if (hasPlayed && overheadText != null) overheadText.Say(linesAfterIntro);
             enabled = false;
         }
 

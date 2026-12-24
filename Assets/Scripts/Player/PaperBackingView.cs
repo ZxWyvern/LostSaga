@@ -49,7 +49,8 @@ namespace LostInFolds.Player
 
             foreach (MeshFilter part in _parts)
             {
-                if (part.sharedMesh == null)
+                // Things Kimi is not holding yet are inactive.
+                if (part.sharedMesh == null || !part.gameObject.activeInHierarchy)
                 {
                     continue;
                 }

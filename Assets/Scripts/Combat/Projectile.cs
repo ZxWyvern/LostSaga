@@ -155,7 +155,7 @@ namespace LostInFolds.Combat
                     _direction,
                     _hitBuffer,
                     stepDistance,
-                    ~0,
+                    Physics.DefaultRaycastLayers,
                     QueryTriggerInteraction.Ignore);
 
                 if (hitCount > 0 && TryGetClosestValidHit(hitCount, out RaycastHit closestHit))
@@ -213,7 +213,8 @@ namespace LostInFolds.Combat
 
         private bool HandleCollision(Collider other, Vector3 hitPoint)
         {
-            if (other == null || other.isTrigger)
+            // Colliders on the Ignore Raycast layer stop characters but let shots through, such as a wire fence.
+            if (other == null || other.isTrigger || (Physics.DefaultRaycastLayers & (1 << other.gameObject.layer)) == 0)
             {
                 return false;
             }

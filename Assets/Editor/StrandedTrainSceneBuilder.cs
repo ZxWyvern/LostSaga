@@ -22,6 +22,7 @@ namespace LostInFolds.Editor
     /// </summary>
     public static class StrandedTrainSceneBuilder
     {
+        private const string OverheadTextFontPath = "Assets/TextMesh Pro/Examples & Extras/Fonts/Bangers.ttf";
         private const string PrototypeScenePath = "Assets/Scenes/PrototypeScene.unity";
         private const string PrologScenePath = "Assets/Scenes/PrologCutscene.unity";
 
@@ -953,6 +954,7 @@ namespace LostInFolds.Editor
             {
                 so.FindProperty("inputReader").objectReferenceValue = player.GetComponent<PlayerInputReader>();
                 so.FindProperty("kimiAnimatorView").objectReferenceValue = player.GetComponentInChildren<KimiAnimatorView>(true);
+                so.FindProperty("overheadText").objectReferenceValue = WireOverheadText(player.gameObject);
             }
             so.FindProperty("mainCamera").objectReferenceValue = cam;
             so.FindProperty("followCamera").objectReferenceValue = cam != null ? cam.GetComponent<FollowCameraController>() : null;
@@ -976,6 +978,19 @@ namespace LostInFolds.Editor
             so.FindProperty("sparkBurstClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SparkBurstClipPath);
             so.FindProperty("suspenseBgmClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SuspenseBgmClipPath);
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Adds the text above Kimi's head once; an existing one keeps the values tuned in the Inspector.</summary>
+        private static OverheadTextView WireOverheadText(GameObject player)
+        {
+            var overheadText = player.GetComponent<OverheadTextView>();
+            if (overheadText != null) return overheadText;
+
+            overheadText = player.AddComponent<OverheadTextView>();
+            var so = new SerializedObject(overheadText);
+            so.FindProperty("font").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Font>(OverheadTextFontPath);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return overheadText;
         }
 
         private static GameObject AddPart(string name, PrimitiveType primitive, Transform parent, Vector3 localPos, Vector3 localScale, Material mat, Vector3? localEuler = null)

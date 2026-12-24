@@ -40,6 +40,10 @@ namespace LostInFolds.Player
         [Tooltip("Torso turn. Higher is slower and softer.")]
         [SerializeField, Min(0.01f)] private float _turnSmoothSeconds = 0.17f;
         [SerializeField, Range(0f, 90f)] private float _maxWaistTwist = 60f;
+        [Tooltip("Torso turn while a weapon is used.")]
+        [SerializeField, Min(0.01f)] private float _aimTurnSeconds = 0.06f;
+        [Tooltip("Waist twist while a weapon is used on the run, so Kimi can shoot at something behind.")]
+        [SerializeField, Range(0f, 90f)] private float _maxRunningAimTwist = 80f;
         [Tooltip("Speeds below this (units/second) count as standing still.")]
         [SerializeField, Min(0f)] private float _movingThreshold = 0.2f;
 
@@ -90,6 +94,7 @@ namespace LostInFolds.Player
         private float _tunedSpeed;
         private float _rollExitRemaining;
         private bool _wasMoving;
+        private bool _facedAim;
         private readonly ProceduralLeg[] _legs = new ProceduralLeg[2];
         private TurnInPlaceStepper _stepper;
         private Animator _animator;
@@ -120,6 +125,15 @@ namespace LostInFolds.Player
         private float _actionTime;
         private float _actionYaw;
         private bool _isShowingAction;
+
+        /// <summary>Turns the chest to the aim, even while running away from it. Set while a weapon is used.</summary>
+        public bool FacesAim { get; set; }
+
+        /// <summary>Extra turn of the torso for a swing, in degrees. The head keeps looking at the target.</summary>
+        public float SwingTwist { get; set; }
+
+        /// <summary>World yaw of the shown torso, without the sway of the animation.</summary>
+        public float TorsoYaw => _held.LegYaw + _held.WaistTwist + SwingTwist;
 
         private void Awake()
         {
@@ -229,10 +243,12 @@ namespace LostInFolds.Player
             // The roll has its own fixed distance; the walk clip takes over again once it is fully blended in.
             _playerController.SetRootMotion(_rollExitRemaining > 0f || isPosedByPageTurn ? null : _rootMotion);
 
-            // Starting and stopping shows a new pose at once, so the controls stay direct.
-            bool changedGait = isMoving != _wasMoving;
+            // Starting, stopping and using a weapon show a new pose at once, so the controls stay direct.
+            bool showsNow = isMoving != _wasMoving || FacesAim != _facedAim;
             _wasMoving = isMoving;
-            float step = _clock.Tick(dt, isMoving || _isRolling || _action != KimiAction.None ? _movingPosesPerSecond : _idlePosesPerSecond, changedGait);
+            _facedAim = FacesAim;
+            bool isActive = isMoving || _isRolling || FacesAim || _action != KimiAction.None;
+            float step = _clock.Tick(dt, isActive ? _movingPosesPerSecond : _idlePosesPerSecond, showsNow);
             // The Animator evaluates after Update: play all held time at once, then freeze until the next step.
             _animator.speed = step / dt;
             if (step > 0f)
@@ -295,10 +311,12 @@ namespace LostInFolds.Player
             _neck.RestorePose();
             _head.RestorePose();
 
-            Turn(_spine, _held.WaistTwist * SpineShare);
-            Turn(_chest, _held.WaistTwist * (1f - SpineShare));
-            Turn(_neck, _held.HeadTurn * NeckShare);
-            Turn(_head, _held.HeadTurn * (1f - NeckShare));
+            float twist = _held.WaistTwist + SwingTwist;
+            float headTurn = _held.HeadTurn - SwingTwist;
+            Turn(_spine, twist * SpineShare);
+            Turn(_chest, twist * (1f - SpineShare));
+            Turn(_neck, headTurn * NeckShare);
+            Turn(_head, headTurn * (1f - NeckShare));
 
             Quaternion look = Quaternion.Euler(0f, _held.LegYaw + _held.WaistTwist + _held.HeadTurn, 0f);
             Quaternion nod = look * Quaternion.Euler(_held.LookDown, 0f, _held.HeadTilt) * Quaternion.Inverse(look);
@@ -334,10 +352,13 @@ namespace LostInFolds.Player
             // the upper part steady in the world, so the gaze does not swing when the hips catch up.
             float legDelta = Mathf.DeltaAngle(previousLegYaw, _legYaw);
             float previousTorsoYaw = previousLegYaw + _waistTwist;
-            _waistTwist = Mathf.Clamp(_waistTwist - legDelta, -_maxWaistTwist, _maxWaistTwist);
-            float waistTarget = _isRolling ? 0f : Mathf.Clamp(Mathf.DeltaAngle(_legYaw, lookYaw), -_maxWaistTwist, _maxWaistTwist);
+            float maxTwist = FacesAim && isMoving && _playerController.IsRunning ? _maxRunningAimTwist : _maxWaistTwist;
+            // A twist left over from shooting on the run eases back instead of snapping.
+            float limit = Mathf.Max(maxTwist, Mathf.Abs(_waistTwist));
+            _waistTwist = Mathf.Clamp(_waistTwist - legDelta, -limit, limit);
+            float waistTarget = _isRolling ? 0f : Mathf.Clamp(Mathf.DeltaAngle(_legYaw, lookYaw), -maxTwist, maxTwist);
             _waistTwist = Mathf.SmoothDamp(
-                _waistTwist, waistTarget, ref _waistTwistVelocity, _turnSmoothSeconds, Mathf.Infinity, dt);
+                _waistTwist, waistTarget, ref _waistTwistVelocity, FacesAim ? _aimTurnSeconds : _turnSmoothSeconds, Mathf.Infinity, dt);
 
             float torsoYaw = _legYaw + _waistTwist;
             _headTurn = Mathf.Clamp(
@@ -468,7 +489,7 @@ namespace LostInFolds.Player
                 float target = moveYaw;
                 if (_playerController.IsRunning)
                 {
-                    lookYaw = _facing.ComputeRunLookYaw(moveYaw, aimYaw);
+                    lookYaw = _facing.ComputeRunLookYaw(moveYaw, aimYaw, FacesAim);
                 }
                 else
                 {

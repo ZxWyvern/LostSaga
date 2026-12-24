@@ -62,6 +62,24 @@ namespace LostInFolds.Tests.EditMode
         }
 
         [Test]
+        public void RunningAwayWhileShooting_LooksOverTheSameShoulder()
+        {
+            var facing = new LocomotionFacing();
+            Assert.AreEqual(150f, facing.ComputeRunLookYaw(0f, 180f, true), 0.001f, "Right shoulder first: the stapler is there");
+            Assert.AreEqual(150f, facing.ComputeRunLookYaw(0f, -170f, true), 0.001f, "Must not flip while the target is straight behind");
+            Assert.AreEqual(-140f, facing.ComputeRunLookYaw(0f, -140f, true), 0.001f);
+            Assert.AreEqual(-150f, facing.ComputeRunLookYaw(0f, 170f, true), 0.001f, "Now the left shoulder is kept");
+            Assert.IsFalse(facing.IsBackward);
+            Assert.IsFalse(facing.IsLookingAhead);
+        }
+
+        [Test]
+        public void RunningTowardTargetWhileShooting_LooksAtIt()
+        {
+            Assert.AreEqual(40f, new LocomotionFacing().ComputeRunLookYaw(10f, 40f, true), 0.001f);
+        }
+
+        [Test]
         public void AnglesWrapAround360()
         {
             Assert.AreEqual(370f, new LocomotionFacing().ComputeLegYaw(10f, 350f, 60f), 0.001f);
