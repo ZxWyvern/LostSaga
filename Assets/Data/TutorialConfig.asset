@@ -1,0 +1,73 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8aa544f2fbcdd3ec09394aaf65b64fa0, type: 3}
+  m_Name: TutorialConfig
+  m_EditorClassIdentifier: LostInFolds.Runtime::LostInFolds.Data.TutorialConfig
+  steps:
+  - step: 0
+    count: 1
+    key: WASD
+    instruction: Cari sesuatu buat melindungi diri
+    kimiLines:
+    - Huh... akhirnya bisa keluar juga.
+    - Sepi banget... aku butuh sesuatu buat jaga diri.
+  - step: 1
+    count: 5
+    key: E
+    instruction: Tekan berkali-kali buat cabut penggaris
+    kimiLines:
+    - Penggaris... nancep di kertas?
+  - step: 2
+    count: 3
+    key: Klik Kanan
+    instruction: Tebas boneka kertas
+    kimiLines:
+    - Hah! Lumayan juga. Coba ayun dulu.
+  - step: 3
+    count: 2
+    key: Spasi
+    instruction: Menghindar dari bola tinta
+    kimiLines:
+    - Tintanya... gerak?!
+  - step: 4
+    count: 1
+    key: Klik Kanan
+    instruction: Kalahkan gumpalan tinta! Tebas bolanya biar mantul
+    kimiLines:
+    - Oke... sekarang giliranku!
+  - step: 5
+    count: 1
+    key: E
+    instruction: Ambil Pistol Paku
+    kimiLines:
+    - Eh, ada stapler di kotak itu?
+  - step: 6
+    count: 3
+    key: Klik Kiri
+    instruction: Tembak segel merah di balik pagar
+    kimiLines:
+    - Pagarnya dikunci segel. Dari sini pasti kena!
+  - step: 7
+    count: 1
+    key: WASD
+    instruction: Jalan ke ujung kanan halaman
+    kimiLines:
+    - Kebuka! Ayo, lihat halaman berikutnya.
+  finishedLines:
+  - Aku pasti bisa pulang.
+  retryLines:
+  - Aduh... belum. Sekali lagi!
+  findDistance: 3
+  pickupReach: 2
+  stepPauseSeconds: 0.9
+  skipHoldSeconds: 1
+  retryFoldSeconds: 0.45
