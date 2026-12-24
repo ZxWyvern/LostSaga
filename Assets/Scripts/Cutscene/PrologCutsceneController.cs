@@ -59,8 +59,8 @@ namespace LostInFolds.Cutscene
         }
 
         [Header("Scene Transition")]
-        [SerializeField] private string nextSceneName = "MvpVerticalSlice";
-        [SerializeField] private float totalDuration = 28.0f;
+        [SerializeField] private string nextSceneName = "PrototypeScene";
+        [SerializeField] private float totalDuration = 28.2f;
         [SerializeField] private AccessibilitySettings accessibilitySettings;
 
         [Header("Cinemachine")]
@@ -128,11 +128,15 @@ namespace LostInFolds.Cutscene
         private const float DerailStartTime = 21.0f;
         private const float PaperBurstTime = 21.5f;
         private const float FppCrashShotTime = 23.0f;
-        private const float FlashStartTime = 24.9f;
-        private const float EpilogueHoldTime = 26.0f;
+        private const float FlashStartTime = 24.95f;
+        private const float BlackoutCutTime = 25.07f;
+        private const float TitleFadeInStart = 25.55f;
+        private const float TitleFadeInEnd = 26.15f;
+        private const float TitleFadeOutStart = 27.15f;
+        private const float TitleFadeOutEnd = 27.75f;
 
         private static readonly Color WarmCreamColor = new Color(0.957f, 0.922f, 0.867f, 1f);
-        private static readonly Color CharcoalInkColor = new Color(0.169f, 0.169f, 0.169f, 1f);
+        private static readonly Color PitchBlackColor = new Color(0.03f, 0.03f, 0.05f, 1f);
 
         private readonly CutsceneBeat[] _beats =
         {
@@ -140,7 +144,7 @@ namespace LostInFolds.Cutscene
             new CutsceneBeat { startTime = 6.0f, subtitle = "Peringatan! Panel daya ruang kendali bermasalah — Kimi berlari ke kokpit!" },
             new CutsceneBeat { startTime = 10.8f, subtitle = "Rel dimensi retak di depan! Kendali tak merespons!" },
             new CutsceneBeat { startTime = 15.0f, subtitle = "Kimi menarik tuas rem darurat sekuat tenaga!" },
-            new CutsceneBeat { startTime = 21.0f, subtitle = "Rem tak sanggup menahan laju! Dunia terlipat menjadi lembaran kertas..." }
+            new CutsceneBeat { startTime = 21.0f, subtitle = "Rem tak sanggup menahan laju — benturan di depan!" }
         };
 
         private float _elapsed;
@@ -161,6 +165,7 @@ namespace LostInFolds.Cutscene
         private bool _derailTriggered;
         private bool _paperBurstTriggered;
         private bool _wideImpactTriggered;
+        private bool _blackoutCutTriggered;
         private bool _finished;
         private float _nextSparkTime;
         private float _hitstopRemaining;
@@ -679,6 +684,15 @@ namespace LostInFolds.Cutscene
                 PlayOneShot(sparkClip, 0.9f);
                 PlayOneShot(warpSurgeClip, 0.95f);
             }
+
+            if (!_blackoutCutTriggered && t >= BlackoutCutTime)
+            {
+                _blackoutCutTriggered = true;
+                if (ambienceSource != null) ambienceSource.Stop();
+                if (musicSource != null) musicSource.Stop();
+                if (loopFxSource != null) loopFxSource.Stop();
+                PlayOneShot(powerOutageClip, 0.55f);
+            }
         }
 
         private void UpdateLights(float t)
@@ -732,19 +746,31 @@ namespace LostInFolds.Cutscene
             if (t >= FlashStartTime)
             {
                 bool disableWhiteFlash = accessibilitySettings != null && accessibilitySettings.DisableWhiteFlash;
-                if (t < EpilogueHoldTime)
+                if (t < BlackoutCutTime)
                 {
-                    float p = Mathf.Clamp01((t - FlashStartTime) / Mathf.Max(0.1f, EpilogueHoldTime - FlashStartTime));
-                    Color peakColor = disableWhiteFlash ? WarmCreamColor : Color.white;
-                    SetFadeAlpha(p, peakColor, 0f);
+                    // Brief impact flash right before smash-cut to blackout
+                    Color flashColor = disableWhiteFlash ? WarmCreamColor : Color.white;
+                    float flashAlpha = disableWhiteFlash ? 0.35f : 0.90f;
+                    SetFadeAlpha(flashAlpha, flashColor, 0f);
                 }
                 else
                 {
-                    float epP = Mathf.Clamp01((t - EpilogueHoldTime) / 0.8f);
-                    Color peakColor = disableWhiteFlash ? WarmCreamColor : Color.white;
-                    Color bg = Color.Lerp(peakColor, WarmCreamColor, epP);
-                    float textAlpha = Mathf.Clamp01((t - EpilogueHoldTime - 0.15f) / 0.6f);
-                    SetFadeAlpha(1f, bg, textAlpha);
+                    // Smash-cut to pitch black (#08080D matching PrototypeScene frame 1) + minimalist title card
+                    float titleAlpha = 0f;
+                    if (t >= TitleFadeInStart && t < TitleFadeInEnd)
+                    {
+                        titleAlpha = Mathf.SmoothStep(0f, 1f, (t - TitleFadeInStart) / (TitleFadeInEnd - TitleFadeInStart));
+                    }
+                    else if (t >= TitleFadeInEnd && t < TitleFadeOutStart)
+                    {
+                        titleAlpha = 1f;
+                    }
+                    else if (t >= TitleFadeOutStart && t < TitleFadeOutEnd)
+                    {
+                        titleAlpha = 1f - Mathf.SmoothStep(0f, 1f, (t - TitleFadeOutStart) / (TitleFadeOutEnd - TitleFadeOutStart));
+                    }
+
+                    SetFadeAlpha(1f, PitchBlackColor, titleAlpha);
                 }
 
                 return;
@@ -904,7 +930,7 @@ namespace LostInFolds.Cutscene
 
             if (epilogueText != null)
             {
-                Color tc = CharcoalInkColor;
+                Color tc = WarmCreamColor;
                 tc.a = Mathf.Clamp01(epilogueTextAlpha);
                 epilogueText.color = tc;
             }
@@ -933,7 +959,10 @@ namespace LostInFolds.Cutscene
         {
             _finished = true;
             Time.timeScale = 1f;
-            MvpFlowCoordinator.StartInVillageOnLoad = true;
+            if (string.Equals(nextSceneName, "MvpVerticalSlice", StringComparison.Ordinal))
+            {
+                MvpFlowCoordinator.StartInVillageOnLoad = true;
+            }
 
             if (!string.IsNullOrEmpty(nextSceneName) && Application.CanStreamedLevelBeLoaded(nextSceneName))
             {

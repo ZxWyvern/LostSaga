@@ -14,6 +14,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/MvpVerticalSlice.unity
     guid: a5336e330df30f44ab6d70390c39e982
+  - enabled: 1
+    path: Assets/Scenes/PrototypeScene.unity
+    guid: efca3e3b72cba8a93ba5b3b8aac967a7
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

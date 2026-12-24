@@ -24,6 +24,7 @@ namespace LostInFolds.Editor
     {
         private const string BaseTrainScenePath = "Assets/PrologTrain/Scenes/Gameplay_URP_Base.unity";
         private const string OutputScenePath = "Assets/Scenes/PrologCutscene.unity";
+        private const string PrototypeScenePath = "Assets/Scenes/PrototypeScene.unity";
         private const string MvpScenePath = "Assets/Scenes/MvpVerticalSlice.unity";
         private const string AccessibilityPath = "Assets/Data/AccessibilitySettings.asset";
         private const string KimiFbxPath = "Assets/Art/Characters/Kimi/kimi.v2-rigged (1).fbx";
@@ -176,15 +177,15 @@ namespace LostInFolds.Editor
                 canvasGo.transform,
                 "EpilogueText",
                 uiFont,
-                38,
+                56,
                 TextAnchor.MiddleCenter,
-                new Color(0.169f, 0.169f, 0.169f, 0f),
+                new Color(0.957f, 0.922f, 0.867f, 0f),
                 new Vector2(0.5f, 0.5f),
                 new Vector2(0.5f, 0.5f),
                 new Vector2(0.5f, 0.5f),
                 Vector2.zero,
-                new Vector2(1300f, 180f));
-            epilogueText.text = "Kimi terlempar ke dalam buku sketsa terbengkalai bernama Reamfall.";
+                new Vector2(1400f, 160f));
+            epilogueText.text = "L O S T   I N   F O L D S";
             epilogueText.fontStyle = FontStyle.Bold;
 
             // 9. Controller & Audio Sources
@@ -196,8 +197,8 @@ namespace LostInFolds.Editor
 
             var controller = rigGo.AddComponent<PrologCutsceneController>();
             var so = new SerializedObject(controller);
-            so.FindProperty("nextSceneName").stringValue = "MvpVerticalSlice";
-            so.FindProperty("totalDuration").floatValue = 28.0f;
+            so.FindProperty("nextSceneName").stringValue = "PrototypeScene";
+            so.FindProperty("totalDuration").floatValue = 28.2f;
             so.FindProperty("accessibilitySettings").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AccessibilitySettings>(AccessibilityPath);
             so.FindProperty("cinemachineBrain").objectReferenceValue = brain;
             so.FindProperty("targetCamera").objectReferenceValue = cam;
@@ -307,11 +308,11 @@ namespace LostInFolds.Editor
                     new Vector3(75.35f, -1.62f, 62.18f), new Vector3(75.48f, -1.72f, 62.08f),
                     new Vector3(8f, 124f, 4f), new Vector3(11f, 120f, 8f),
                     54f, 50f, shakeNoise, 1.25f, 2.1f, 0f, true, 0f, 5),
-                // Shot 10: Pure FPP Violent Derailment Roll + Paper Vortex engulfing Lens
+                // Shot 10: Pure FPP Violent Derailment Roll + Fall Toward Floor -> Smash-Cut Blackout
                 CreateVCamFpp(
                     root, "VCam_10_FPP_DerailCrash", 23.0f, 28.5f,
-                    new Vector3(0.04f, 0.96f, 0f), new Vector3(6f, 94f, -6f), new Vector3(18f, 114f, -28f),
-                    64f, 78f, shakeNoise, 2.15f, 2.55f, 0f, true, 0f, 5)
+                    new Vector3(0.04f, 0.72f, 0f), new Vector3(6f, 94f, -6f), new Vector3(24f, 118f, -42f),
+                    64f, 80f, shakeNoise, 2.25f, 2.65f, 0f, true, 0f, 5)
             };
         }
 
@@ -1099,6 +1100,10 @@ namespace LostInFolds.Editor
         {
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             AddSceneIfMissing(scenes, OutputScenePath);
+            if (System.IO.File.Exists(PrototypeScenePath))
+            {
+                AddSceneIfMissing(scenes, PrototypeScenePath);
+            }
             if (System.IO.File.Exists(MvpScenePath))
             {
                 AddSceneIfMissing(scenes, MvpScenePath);
