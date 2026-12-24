@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LostInFolds.Data;
 using LostInFolds.Player;
 using LostInFolds.UI;
 using Unity.Cinemachine;
@@ -43,6 +44,15 @@ namespace LostInFolds.Dungeon
         [SerializeField] private Vector3 doorOpenLocalPos = new Vector3(2.24f, -0.32f, 3.25f);
         [SerializeField] private Vector3 doorOpenLocalEuler = new Vector3(4f, 14f, -4f);
 
+        [Header("Door Burst")]
+        [SerializeField] private ParticleSystem doorScraps;
+        [Tooltip("Turns off the flash and the camera shake when the player asked for that.")]
+        [SerializeField] private AccessibilitySettings accessibilitySettings;
+        [SerializeField, Min(0f)] private float jamShake = 0.8f;
+        [SerializeField, Min(0f)] private float burstShake = 3.2f;
+        [SerializeField, Min(0f)] private float landingShake = 1.4f;
+        [SerializeField, Min(0.1f)] private float shakeFadePerSecond = 5f;
+
         [Header("Audio")]
         [SerializeField] private AudioClip alarmClip;
         [SerializeField] private AudioClip sparkLoopClip;
@@ -50,6 +60,29 @@ namespace LostInFolds.Dungeon
         [SerializeField] private AudioClip doorOpenBurstClip;
         [SerializeField] private AudioClip sparkBurstClip;
         [SerializeField] private AudioClip suspenseBgmClip;
+
+        /// <summary>Timeline section that repeats while Kimi waits at the panel. As long as the idle clip, so the loop is seamless.</summary>
+        public const float WaitLoopStart = 14.5f;
+        public const float WaitLoopEnd = 17.0f;
+
+        private const float SubtitleFadeSeconds = 0.3f;
+        private const float FlashSeconds = 0.45f;
+        private const float FlashAlpha = 0.7f;
+        private const float MusicFadeOutTime = 28.5f;
+        private const float LetterboxCloseTime = 29.2f;
+        private const float LetterboxCloseSeconds = 1.6f;
+        /// <summary>Share of the screen height covered by each bar.</summary>
+        private const float LetterboxHeight = 0.09f;
+
+        private static readonly (float start, float end, string text)[] Subtitles =
+        {
+            (2.4f, 6.2f, "...Kepalaku... apa kereta ini baru saja terjatuh?"),
+            (7.0f, 10.0f, "Sistem kendali hancur... aku harus cari jalan keluar."),
+            (11.0f, 14.3f, "Panel darurat pintu airlock masih menyala — coba tekan tombolnya!"),
+            (18.1f, 19.9f, "Macet! Harus kudobrak..."),
+            (21.3f, 23.3f, "Ugh... kakiku lemas... syukurlah aku masih hidup."),
+            (23.6f, 26.6f, "Langit... padang rumput kertas?! Tempat apa ini...?")
+        };
 
         private static readonly Color WarmCreamColor = new Color(0.957f, 0.922f, 0.867f, 1f);
 
@@ -78,6 +111,11 @@ namespace LostInFolds.Dungeon
 
         private Canvas _uiCanvas;
         private Image _fadeOverlay;
+        private RectTransform _topBar;
+        private RectTransform _bottomBar;
+        private CinemachineBasicMultiChannelPerlin[] _cameraNoises;
+        private float[] _cameraNoiseAmplitudes;
+        private float _shake;
         private Text _promptText;
         private CanvasGroup _promptGroup;
         private Text _subtitleText;
@@ -153,6 +191,7 @@ namespace LostInFolds.Dungeon
             if (cinemachineBrain != null) cinemachineBrain.enabled = true;
             ApplyCutsceneShaderState(true);
             SetAudioLowPassCutoff(340f);
+            CollectCameraNoise();
             BuildUi();
             StartCabinAudio();
 
@@ -190,7 +229,14 @@ namespace LostInFolds.Dungeon
                 {
                     ResumeFromDoorInteract();
                 }
+                else if (tlTime >= WaitLoopEnd)
+                {
+                    // Kimi keeps breathing instead of freezing until the button is pressed.
+                    playableDirector.time = WaitLoopStart + (tlTime - WaitLoopEnd);
+                }
             }
+
+            UpdateShake(dt);
 
             UpdateLightingAndAudio(tlTime, dt);
             UpdateOverlaysAndSubtitles(tlTime, dt);
@@ -238,7 +284,6 @@ namespace LostInFolds.Dungeon
         {
             if (!_isPlaying || _waitingForDoorInteract || playableDirector == null) return;
             _waitingForDoorInteract = true;
-            SetDirectorSpeed(0.0);
             if (_promptGroup != null) _promptGroup.alpha = 1f;
         }
 
@@ -247,16 +292,42 @@ namespace LostInFolds.Dungeon
             if (!_isPlaying || !_waitingForDoorInteract) return;
             _waitingForDoorInteract = false;
             if (_promptGroup != null) _promptGroup.alpha = 0f;
-            PlayOneShot(doorOpenBurstClip, 0.95f);
-            PlayOneShot(sparkBurstClip, 0.55f);
-            SetDirectorSpeed(1.0);
+            playableDirector.time = WaitLoopEnd;
+        }
+
+        public void OnDoorJamSignal()
+        {
+            if (!_isPlaying) return;
+            PlayOneShot(doorOpenBurstClip, 0.7f);
+            PlayOneShot(sparkBurstClip, 0.5f);
+            _fireFlashBoost = 1.5f;
+            _shake = jamShake;
+        }
+
+        public void OnDoorBurstSignal()
+        {
+            if (!_isPlaying) return;
+            PlayOneShot(doorOpenBurstClip, 1f);
+            PlayOneShot(sparkBurstClip, 0.9f);
+            _shake = burstShake;
+            if (doorScraps != null) doorScraps.Play();
+        }
+
+        public void OnDoorLandedSignal()
+        {
+            if (!_isPlaying) return;
+            PlayOneShot(doorOpenBurstClip, 0.55f);
+            _shake = landingShake;
         }
 
         public void OnDaylightShaderSwapSignal()
         {
             if (!_isPlaying) return;
-            _daylightFlashActive = true;
+            // On the same frame as the camera cut, so the change of renderer needs no flash to hide it.
+            _shaderSwapped = true;
+            ApplyCutsceneShaderState(false);
             _daylightFlashTime = 0f;
+            _daylightFlashActive = accessibilitySettings == null || !accessibilitySettings.DisableWhiteFlash;
         }
 
         public void OnEnablePaperBackingSignal()
@@ -281,11 +352,23 @@ namespace LostInFolds.Dungeon
             }
         }
 
-        private void SetDirectorSpeed(double speed)
+        private void CollectCameraNoise()
         {
-            if (playableDirector != null && playableDirector.playableGraph.IsValid())
+            _cameraNoises = FindObjectsByType<CinemachineBasicMultiChannelPerlin>(FindObjectsSortMode.None);
+            _cameraNoiseAmplitudes = new float[_cameraNoises.Length];
+            for (int i = 0; i < _cameraNoises.Length; i++)
             {
-                playableDirector.playableGraph.GetRootPlayable(0).SetSpeed(speed);
+                _cameraNoiseAmplitudes[i] = _cameraNoises[i].AmplitudeGain;
+            }
+        }
+
+        private void UpdateShake(float dt)
+        {
+            _shake = Mathf.Max(0f, _shake - shakeFadePerSecond * dt);
+            bool isDisabled = accessibilitySettings != null && accessibilitySettings.DisableScreenShake;
+            for (int i = 0; i < _cameraNoises.Length; i++)
+            {
+                _cameraNoises[i].AmplitudeGain = isDisabled ? 0f : _cameraNoiseAmplitudes[i] + _shake;
             }
         }
 
@@ -316,6 +399,7 @@ namespace LostInFolds.Dungeon
 
             if (_shaderSwapped)
             {
+                _daylightFlashTime += dt;
                 float fadeOut = Mathf.Clamp01(1f - _daylightFlashTime / 2.2f);
                 if (_fireSparkSource != null) _fireSparkSource.volume = 0.40f * fadeOut;
                 if (_airLeakSource != null) _airLeakSource.volume = 0.32f * fadeOut;
@@ -323,7 +407,7 @@ namespace LostInFolds.Dungeon
 
             if (_bgmSource != null && _bgmSource.isPlaying)
             {
-                float targetBgm = tlTime > 24.2 ? 0.05f : 0.24f;
+                float targetBgm = tlTime > MusicFadeOutTime ? 0.05f : 0.24f;
                 _bgmSource.volume = Mathf.MoveTowards(_bgmSource.volume, targetBgm, dt * 0.16f);
             }
         }
@@ -334,22 +418,11 @@ namespace LostInFolds.Dungeon
             {
                 if (_daylightFlashActive)
                 {
-                    _daylightFlashTime += dt;
-                    const float peakTime = 0.32f;
-                    const float totalFlash = 1.05f;
-                    if (!_shaderSwapped && _daylightFlashTime >= peakTime)
-                    {
-                        _shaderSwapped = true;
-                        ApplyCutsceneShaderState(false);
-                    }
-
-                    float alpha = _daylightFlashTime < peakTime
-                        ? Mathf.Lerp(0f, 0.90f, _daylightFlashTime / peakTime)
-                        : Mathf.Lerp(0.90f, 0f, (_daylightFlashTime - peakTime) / (totalFlash - peakTime));
+                    float alpha = Mathf.Lerp(FlashAlpha, 0f, _daylightFlashTime / FlashSeconds);
                     Color c = WarmCreamColor;
                     c.a = Mathf.Clamp01(alpha);
                     _fadeOverlay.color = c;
-                    if (_daylightFlashTime >= totalFlash) _daylightFlashActive = false;
+                    if (_daylightFlashTime >= FlashSeconds) _daylightFlashActive = false;
                 }
                 else if (tlTime < 2.20)
                 {
@@ -364,31 +437,26 @@ namespace LostInFolds.Dungeon
                 }
             }
 
-            // Clean timed subtitles synced to 27.2s Timeline beats
-            if (tlTime >= 2.4 && tlTime < 6.4)
+            UpdateLetterbox((float)tlTime);
+            foreach ((float start, float end, string text) in Subtitles)
             {
-                SetSubtitle("...Kepalaku... apa kereta ini baru saja terjatuh?", 1f);
+                if (tlTime >= start && tlTime < end)
+                {
+                    float fade = Mathf.Min((float)tlTime - start, end - (float)tlTime) / SubtitleFadeSeconds;
+                    SetSubtitle(text, fade);
+                    return;
+                }
             }
-            else if (tlTime >= 7.2 && tlTime < 10.2)
-            {
-                SetSubtitle("Sistem kendali hancur... aku harus cari jalan keluar.", 1f);
-            }
-            else if (tlTime >= 11.0 && tlTime < 14.4)
-            {
-                SetSubtitle("Panel darurat pintu airlock masih menyala — coba tekan tombolnya!", 1f);
-            }
-            else if (tlTime >= 18.4 && tlTime < 21.0)
-            {
-                SetSubtitle("Ugh... kakiku lemas... syukurlah aku masih hidup.", 1f);
-            }
-            else if (tlTime >= 21.4 && tlTime < 24.0)
-            {
-                SetSubtitle("Langit... padang rumput kertas?! Tempat apa ini...?", 1f);
-            }
-            else
-            {
-                SetSubtitle(string.Empty, 0f);
-            }
+
+            SetSubtitle(string.Empty, 0f);
+        }
+
+        private void UpdateLetterbox(float time)
+        {
+            if (_topBar == null || _bottomBar == null) return;
+            float open = Mathf.SmoothStep(1f, 0f, (time - LetterboxCloseTime) / LetterboxCloseSeconds);
+            _topBar.anchorMin = new Vector2(0f, 1f - LetterboxHeight * open);
+            _bottomBar.anchorMax = new Vector2(1f, LetterboxHeight * open);
         }
 
         private void FinishIntro()
@@ -588,6 +656,9 @@ namespace LostInFolds.Dungeon
             _fadeOverlay.color = new Color(0.03f, 0.03f, 0.05f, 1f);
             _fadeOverlay.raycastTarget = false;
 
+            _topBar = CreateBar(canvasGo.transform, "LetterboxTop", new Vector2(0f, 1f - LetterboxHeight), Vector2.one);
+            _bottomBar = CreateBar(canvasGo.transform, "LetterboxBottom", Vector2.zero, new Vector2(1f, LetterboxHeight));
+
             Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             _promptText = CreateHudText(canvasGo.transform, "DoorPrompt", uiFont, 32, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 128f), new Vector2(880f, 64f), WarmCreamColor);
@@ -595,12 +666,26 @@ namespace LostInFolds.Dungeon
             _promptGroup = _promptText.gameObject.AddComponent<CanvasGroup>();
             _promptGroup.alpha = 0f;
 
-            _subtitleText = CreateHudText(canvasGo.transform, "Subtitle", uiFont, 32, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 56f), new Vector2(1400f, 80f), WarmCreamColor);
+            _subtitleText = CreateHudText(canvasGo.transform, "Subtitle", uiFont, 32, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1400f, 80f), WarmCreamColor);
             _subtitleGroup = _subtitleText.gameObject.AddComponent<CanvasGroup>();
             _subtitleGroup.alpha = 0f;
 
             var skipHint = CreateHudText(canvasGo.transform, "SkipHint", uiFont, 20, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-110f, -34f), new Vector2(180f, 40f), new Color(WarmCreamColor.r, WarmCreamColor.g, WarmCreamColor.b, 0.62f));
             skipHint.text = "[Tab] Lewati";
+        }
+
+        private static RectTransform CreateBar(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var bar = go.AddComponent<RectTransform>();
+            bar.anchorMin = anchorMin;
+            bar.anchorMax = anchorMax;
+            bar.offsetMin = bar.offsetMax = Vector2.zero;
+            var image = go.AddComponent<Image>();
+            image.color = Color.black;
+            image.raycastTarget = false;
+            return bar;
         }
 
         private static Text CreateHudText(Transform parent, string name, Font font, int fontSize, Vector2 anchor, Vector2 pivot, Vector2 anchoredPos, Vector2 size, Color color)

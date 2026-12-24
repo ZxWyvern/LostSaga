@@ -965,8 +965,10 @@ namespace LostInFolds.Editor
             so.FindProperty("cutsceneRendererIndex").intValue = prologRendererIndex;
             so.FindProperty("gameplayRendererIndex").intValue = 0;
             so.FindProperty("meadowPlayerStop").vector3Value = meadowStop;
-            so.FindProperty("doorOpenLocalPos").vector3Value = new Vector3(2.24f, -0.32f, 3.25f);
-            so.FindProperty("doorOpenLocalEuler").vector3Value = new Vector3(4f, 14f, -4f);
+            so.FindProperty("doorOpenLocalPos").vector3Value = rig.DoorRestLocalPosition;
+            so.FindProperty("doorOpenLocalEuler").vector3Value = rig.DoorRestLocalEuler;
+            so.FindProperty("doorScraps").objectReferenceValue = rig.DoorScraps;
+            so.FindProperty("accessibilitySettings").objectReferenceValue = AssetDatabase.LoadAssetAtPath<LostInFolds.Data.AccessibilitySettings>("Assets/Data/AccessibilitySettings.asset");
             so.FindProperty("alarmClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AlarmClipPath);
             so.FindProperty("sparkLoopClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(SparkLoopClipPath);
             so.FindProperty("airLeakClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AirLeakClipPath);

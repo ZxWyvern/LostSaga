@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.IO;
+using LostInFolds.Cutscene;
 using LostInFolds.Dungeon;
 using LostInFolds.Player;
 using Unity.Cinemachine;
@@ -14,7 +15,7 @@ namespace LostInFolds.Editor
 {
     /// <summary>
     /// Deterministically builds the native Unity Timeline + Cinemachine 3 3rd-person intro cutscene
-    /// (Assets/Timelines/StrandedTrainIntro.playable), 5 Virtual Cameras, animation clips, and SignalAssets.
+    /// (Assets/Timelines/StrandedTrainIntro.playable), 7 Virtual Cameras, animation clips, and SignalAssets.
     /// </summary>
     public static class StrandedTrainTimelineBuilder
     {
@@ -27,11 +28,27 @@ namespace LostInFolds.Editor
         private const string Ual2FbxPath = "Assets/Art/Animation/Universal Animation Library 2[Standard]/Universal Animation Library 2[Standard]/Unity/UAL2_Standard.fbx";
         private const string MildNoisePath = "Packages/com.unity.cinemachine/Presets/Noise/Handheld_normal_mild.asset";
 
+        // Beats in Timeline seconds. The controller loops WaitStart..WaitEnd until the player presses the button.
+        private const float SparkTime = 4.6f;
+        private const float WaitStart = StrandedTrainIntroController.WaitLoopStart;
+        private const float WaitEnd = StrandedTrainIntroController.WaitLoopEnd;
+        private const float JamTime = 17.85f;
+        private const float BurstTime = 20.1f;
+        private const float EndTime = 32.2f;
+        private const float DoorFlightSeconds = 1.15f;
+
+        private static readonly Vector3 LandingPlace = new Vector3(5.20f, 13.32f, -15.18f);
+        private static readonly Vector3 DoorInspectPlace = new Vector3(6.95f, 13.32f, -16.75f);
+        private static readonly Pose DoorRest = new Pose(new Vector3(8.45f, 13.62f, -18.0f), Quaternion.Euler(0f, 28f, 0f) * Quaternion.Euler(0f, 0f, 90f));
+
         public struct TimelineRigResult
         {
             public PlayableDirector Director;
             public Transform PlayerAnchor;
             public CinemachineCamera[] VirtualCameras;
+            public ParticleSystem DoorScraps;
+            public Vector3 DoorRestLocalPosition;
+            public Vector3 DoorRestLocalEuler;
         }
 
         public static TimelineRigResult BuildIntroTimeline(
@@ -65,31 +82,48 @@ namespace LostInFolds.Editor
 
             var mildNoise = AssetDatabase.LoadAssetAtPath<NoiseSettings>(MildNoisePath);
 
-            // 1. Build 5 Clean 3rd-Person Cinemachine Virtual Cameras
-            Vector3 c1StartPos = carriageRoot.TransformPoint(new Vector3(1.42f, -0.22f, -0.15f));
-            Vector3 c1EndPos = carriageRoot.TransformPoint(new Vector3(1.22f, -0.34f, -0.78f));
-            Vector3 c1Focus = carriageRoot.TransformPoint(new Vector3(-0.22f, -0.92f, -2.55f));
-            Quaternion c1StartRot = Quaternion.LookRotation((c1Focus - c1StartPos).normalized, Vector3.up);
-            Quaternion c1EndRot = Quaternion.LookRotation((c1Focus - c1EndPos).normalized, Vector3.up);
-            CinemachineCamera vcam01 = CreateVcam(rigRoot, "VCam_01_CockpitWide", c1StartPos, c1StartRot, 56f, mildNoise, 0.14f, 0.7f);
-            var vcam01Anim = vcam01.gameObject.AddComponent<Animator>();
+            // Chest-high point the tracking cameras aim at, so Kimi never leaves the frame.
+            var focus = new GameObject("KimiFocus").transform;
+            focus.SetParent(anchorGo.transform, false);
+            focus.localPosition = new Vector3(0f, 1.05f, 0f);
 
-            Vector3 c2Pos = carriageRoot.TransformPoint(new Vector3(-1.12f, -0.44f, 0.20f));
-            Vector3 c2Focus = carriageRoot.TransformPoint(new Vector3(1.75f, -0.76f, 1.42f));
-            CinemachineCamera vcam02 = CreateVcam(rigRoot, "VCam_02_DoorSide", c2Pos, Quaternion.LookRotation((c2Focus - c2Pos).normalized, Vector3.up), 50f, mildNoise, 0.10f, 0.65f);
+            // 1. Virtual cameras. Interior positions are local to the carriage.
+            Vector3 headward = carriageRoot.TransformDirection(Vector3.forward);
+            Vector3 overheadStart = carriageRoot.TransformPoint(new Vector3(0.25f, 1.05f, -1.35f));
+            Vector3 overheadEnd = carriageRoot.TransformPoint(new Vector3(0.05f, 0.75f, -1.20f));
+            Vector3 overheadFocus = carriageRoot.TransformPoint(new Vector3(-0.12f, -1.62f, -1.25f));
+            Quaternion overheadStartRot = Quaternion.LookRotation(overheadFocus - overheadStart, Quaternion.AngleAxis(24f, Vector3.up) * headward);
+            Quaternion overheadEndRot = Quaternion.LookRotation(overheadFocus - overheadEnd, Quaternion.AngleAxis(8f, Vector3.up) * headward);
+            CinemachineCamera vcamOverhead = CreateVcam(rigRoot, "VCam_01_Overhead", overheadStart, overheadStartRot, 58f, mildNoise, 0.10f, 0.6f);
+            var overheadAnim = vcamOverhead.gameObject.AddComponent<Animator>();
 
-            Vector3 c3Pos = carriageRoot.TransformPoint(new Vector3(-0.32f, -0.34f, -0.62f));
-            Vector3 c3Focus = carriageRoot.TransformPoint(new Vector3(1.85f, -0.62f, 0.85f));
-            CinemachineCamera vcam03 = CreateVcam(rigRoot, "VCam_03_DoorBreach", c3Pos, Quaternion.LookRotation((c3Focus - c3Pos).normalized, Vector3.up), 50f, mildNoise, 0.12f, 0.80f);
+            CinemachineCamera vcamWake = CreateVcam(rigRoot, "VCam_02_WakeUp",
+                carriageRoot.TransformPoint(new Vector3(1.30f, -0.30f, 1.05f)), Quaternion.identity, 50f, mildNoise, 0.14f, 0.7f);
+            Aim(vcamWake, focus, new Vector2(0.06f, 0.02f), 0.9f);
 
-            Vector3 c4Pos = new Vector3(9.35f, 14.08f, -17.95f);
-            Vector3 c4Focus = new Vector3(5.05f, 14.02f, -15.20f);
-            CinemachineCamera vcam04 = CreateVcam(rigRoot, "VCam_04_MeadowLowHero", c4Pos, Quaternion.LookRotation((c4Focus - c4Pos).normalized, Vector3.up), 44f, mildNoise, 0.08f, 0.55f);
+            CinemachineCamera vcamWalk = CreateVcam(rigRoot, "VCam_03_StaggerWalk",
+                carriageRoot.TransformPoint(new Vector3(-1.20f, -0.35f, 2.35f)), Quaternion.identity, 48f, mildNoise, 0.16f, 0.8f);
+            Aim(vcamWalk, focus, new Vector2(-0.08f, 0.02f), 0.5f);
+
+            Vector3 doorCamPos = carriageRoot.TransformPoint(new Vector3(-1.30f, -0.45f, -0.75f));
+            Vector3 doorCamFocus = carriageRoot.TransformPoint(new Vector3(1.55f, -0.72f, 1.0f));
+            CinemachineCamera vcamDoor = CreateVcam(rigRoot, "VCam_04_JammedDoor", doorCamPos,
+                Quaternion.LookRotation(doorCamFocus - doorCamPos, Vector3.up), 54f, mildNoise, 0.14f, 0.8f);
+
+            Vector3 burstCamPos = new Vector3(13.2f, 14.35f, -14.1f);
+            CinemachineCamera vcamBurst = CreateVcam(rigRoot, "VCam_05_DoorBurst", burstCamPos,
+                Quaternion.LookRotation(new Vector3(3.6f, 14.75f, -15.9f) - burstCamPos, Vector3.up), 38f, mildNoise, 0.12f, 0.6f);
+
+            CinemachineCamera vcamMeadow = CreateVcam(rigRoot, "VCam_06_Meadow",
+                new Vector3(12.4f, 14.9f, -21.6f), Quaternion.identity, 32f, mildNoise, 0.08f, 0.5f);
+            Aim(vcamMeadow, focus, new Vector2(0.05f, 0.04f), 0.8f);
 
             // Match exact FollowCameraController gameplay pose for zero-snap handoff
             Vector3 gameplayCamPos = meadowPlayerStop + new Vector3(34.22f, 8.51f, -2.52f);
             Quaternion gameplayCamRot = Quaternion.Euler(13.20f, 274.81f, 1.10f);
-            CinemachineCamera vcam05 = CreateVcam(rigRoot, "VCam_05_GameplayMatch", gameplayCamPos, gameplayCamRot, 19.7f, null, 0f, 0f);
+            CinemachineCamera vcamGameplay = CreateVcam(rigRoot, "VCam_07_GameplayMatch", gameplayCamPos, gameplayCamRot, 19.7f, null, 0f, 0f);
+
+            ParticleSystem doorScraps = CreateDoorScraps(rigRoot, carriageRoot);
 
             // 2. Build Smooth Transform AnimationClips
             Vector3 pWake = carriageRoot.TransformPoint(new Vector3(-0.12f, -1.62f, -1.70f));
@@ -99,8 +133,8 @@ namespace LostInFolds.Editor
             anchorGo.transform.SetPositionAndRotation(pWake, Quaternion.Euler(0f, yawWake, 0f));
 
             AnimationClip playerPathClip = BuildPlayerPathClip(carriageRoot, meadowPlayerStop);
-            AnimationClip doorSlideClip = BuildDoorSlideClip();
-            AnimationClip vcam01DollyClip = BuildVcamDollyClip(c1StartPos, c1StartRot, c1EndPos, c1EndRot, 10.2f);
+            AnimationClip doorSlideClip = BuildDoorClip(carriageRoot);
+            AnimationClip overheadDollyClip = BuildVcamDollyClip(overheadStart, overheadStartRot, overheadEnd, overheadEndRot, SparkTime);
 
             // 3. Create / Replace TimelineAsset
             if (File.Exists(TimelineAssetPath)) AssetDatabase.DeleteAsset(TimelineAssetPath);
@@ -113,23 +147,25 @@ namespace LostInFolds.Editor
             director.extrapolationMode = DirectorWrapMode.Hold;
             director.playableAsset = timeline;
 
-            // --- Track 1: CinemachineTrack (Smooth Blends across all 5 Beats, 27.2s total) ---
+            // --- Track 1: Cinemachine shots ---
             var cmTrack = timeline.CreateTrack<CinemachineTrack>(null, "Cinemachine Camera");
             director.SetGenericBinding(cmTrack, brain);
 
-            AddShot(cmTrack, director, vcam01, "01 Cockpit Wide (Lay & Wake)", 0.00, 11.20, 0.0, 1.40);
-            AddShot(cmTrack, director, vcam02, "02 Door Side (Stagger Walk)", 9.80, 5.80, 1.40, 0.80);
-            AddShot(cmTrack, director, vcam03, "03 Sideways Door Slide", 14.80, 3.20, 0.80, 0.0);
-            AddShot(cmTrack, director, vcam04, "04 Meadow Hero (Recover)", 18.00, 8.60, 0.0, 2.60);
-            AddShot(cmTrack, director, vcam05, "05 Gameplay Match", 24.00, 3.40, 2.60, 0.0);
+            AddShot(cmTrack, director, vcamOverhead, "01 Overhead (Unconscious)", 0.00, SparkTime, 0.0, 0.0);
+            AddShot(cmTrack, director, vcamWake, "02 Wake Up", SparkTime, 10.10 - SparkTime, 0.0, 0.0);
+            AddShot(cmTrack, director, vcamWalk, "03 Stagger Walk", 10.10, 4.30, 0.0, 1.0);
+            AddShot(cmTrack, director, vcamDoor, "04 Button, Jam, Ram", 13.40, BurstTime - 13.40, 1.0, 0.0);
+            AddShot(cmTrack, director, vcamBurst, "05 Door Burst", BurstTime, 3.30, 0.0, 0.0);
+            AddShot(cmTrack, director, vcamMeadow, "06 Meadow (Look, Inspect Door)", BurstTime + 3.30, 8.00, 0.0, 2.60);
+            AddShot(cmTrack, director, vcamGameplay, "07 Gameplay Match", BurstTime + 8.70, EndTime - BurstTime - 8.70, 2.60, 0.0);
 
-            // --- Track 2: VCam_01 Subtle Dolly ---
-            var vcam01Track = timeline.CreateTrack<AnimationTrack>(null, "VCam 01 Dolly");
-            vcam01Track.trackOffset = TrackOffset.ApplyTransformOffsets;
-            director.SetGenericBinding(vcam01Track, vcam01Anim);
-            var dollyClip = vcam01Track.CreateClip(vcam01DollyClip);
+            // --- Track 2: Overhead push-in ---
+            var overheadTrack = timeline.CreateTrack<AnimationTrack>(null, "VCam 01 Dolly");
+            overheadTrack.trackOffset = TrackOffset.ApplyTransformOffsets;
+            director.SetGenericBinding(overheadTrack, overheadAnim);
+            var dollyClip = overheadTrack.CreateClip(overheadDollyClip);
             dollyClip.start = 0.0;
-            dollyClip.duration = 10.2;
+            dollyClip.duration = SparkTime;
             if (dollyClip.asset is AnimationPlayableAsset dollyAsset) dollyAsset.removeStartOffset = false;
 
             // --- Track 3: Player Root Path Anchor ---
@@ -138,7 +174,7 @@ namespace LostInFolds.Editor
             director.SetGenericBinding(anchorTrack, anchorAnimator);
             var pathClip = anchorTrack.CreateClip(playerPathClip);
             pathClip.start = 0.0;
-            pathClip.duration = 27.2;
+            pathClip.duration = EndTime;
             if (pathClip.asset is AnimationPlayableAsset pathAsset) pathAsset.removeStartOffset = false;
 
             // --- Track 4: Kimi Humanoid Animation Track (UAL2 + UAL1 Native Clips) ---
@@ -151,7 +187,9 @@ namespace LostInFolds.Editor
             AnimationClip idleLoop = LoadClip(Ual1FbxPath, "Armature|Idle_Loop");
             AnimationClip walkLoop = LoadClip(Ual1FbxPath, "Armature|Walk_Loop");
             AnimationClip interactClip = LoadClip(Ual1FbxPath, "Armature|Interact");
-            AnimationClip hitKnockback = LoadClip(Ual2FbxPath, "Armature|Hit_Knockback");
+            AnimationClip ram = LoadClip(Ual2FbxPath, "Armature|Shield_Dash");
+            AnimationClip jumpLand = LoadClip(Ual1FbxPath, "Armature|Jump_Land");
+            AnimationClip kneelInspect = LoadClip(Ual1FbxPath, "Armature|Fixing_Kneeling");
             AnimationClip crouchIdle = LoadClip(Ual1FbxPath, "Armature|Crouch_Idle_Loop");
             AnimationClip idleNo = LoadClip(Ual2FbxPath, "Armature|Idle_No_Loop");
 
@@ -160,27 +198,31 @@ namespace LostInFolds.Editor
             // Beat 1B: Slowly push up from floor (4.45 - 7.85s) -> stand dazed looking around (7.50 - 10.25s)
             AddAnimClip(kimiTrack, layToIdle, "SlowWakeUp", 4.45, 3.40, 0.42f, 0.35, 0.35, 0.16);
             AddAnimClip(kimiTrack, idleNo, "ProcessShock", 7.50, 2.75, 0.85f, 0.35, 0.35, 0.0);
-            // Beat 2: Slow staggered walk to airlock emergency panel (9.95 - 14.65s) -> wait for [E]
-            AddAnimClip(kimiTrack, walkLoop, "WalkStagger", 9.95, 4.70, 0.56f, 0.35, 0.30, 0.0);
-            AddAnimClip(kimiTrack, idleLoop, "WaitAtPanel", 14.35, 0.65, 0.85f, 0.30, 0.20, 0.0);
-            // Beat 3: Press emergency override button (14.85 - 16.65s) -> walk out through opening door (16.45 - 17.65s)
-            AddAnimClip(kimiTrack, interactClip, "PressOverrideButton", 14.85, 1.80, 1.10f, 0.20, 0.25, 0.0);
-            AddAnimClip(kimiTrack, walkLoop, "StepToDoorway", 16.45, 1.20, 0.90f, 0.25, 0.20, 0.0);
-            // Beat 4: Stumble out onto grass -> longer exhausted kneel -> stand & look around
-            AddAnimClip(kimiTrack, hitKnockback, "StumbleOut", 17.40, 1.00, 0.82f, 0.20, 0.25, 0.0);
-            AddAnimClip(kimiTrack, crouchIdle, "KneelGrass", 18.15, 3.30, 0.78f, 0.25, 0.45, 0.0);
-            AddAnimClip(kimiTrack, idleNo, "LookAround", 21.00, 3.10, 0.85f, 0.45, 0.35, 0.0);
-            // Beat 5: Calm walk into PaperCraft meadow -> idle ready for gameplay
-            AddAnimClip(kimiTrack, walkLoop, "WalkMeadow", 23.75, 2.95, 0.85f, 0.35, 0.30, 0.0);
-            AddAnimClip(kimiTrack, idleLoop, "ReadyIdle", 26.40, 1.00, 1.00f, 0.30, 0.0, 0.0);
+            // Beat 2: Slow staggered walk to airlock emergency panel -> breathe there until the player presses [E]
+            AddAnimClip(kimiTrack, walkLoop, "WalkStagger", 9.95, 4.45, 0.56f, 0.35, 0.30, 0.0);
+            AddAnimClip(kimiTrack, idleLoop, "WaitAtPanel", 14.10, WaitEnd + 0.10 - 14.10, 1.00f, 0.30, 0.25, 0.0);
+            // Beat 3: Press the button -> the door jams -> step back -> ram it
+            AddAnimClip(kimiTrack, interactClip, "PressOverrideButton", WaitEnd - 0.15, 1.75, 1.15f, 0.25, 0.25, 0.0);
+            AddAnimClip(kimiTrack, walkLoop, "StepBack", 18.35, 1.20, 0.95f, 0.25, 0.20, 0.0);
+            AddAnimClip(kimiTrack, idleLoop, "Brace", 19.35, 0.45, 1.00f, 0.20, 0.10, 0.0);
+            AddAnimClip(kimiTrack, ram, "RamDoor", 19.70, 1.00, 0.85f, 0.10, 0.20, 0.0);
+            // Beat 4: Drop onto the grass -> catch breath -> stand & look around
+            AddAnimClip(kimiTrack, jumpLand, "Land", 20.50, 0.75, 1.10f, 0.20, 0.25, 0.0);
+            AddAnimClip(kimiTrack, crouchIdle, "CatchBreath", 21.00, 2.30, 0.80f, 0.25, 0.45, 0.0);
+            AddAnimClip(kimiTrack, idleNo, "LookAround", 22.85, 2.55, 0.90f, 0.45, 0.30, 0.0);
+            // Beat 5: Inspect the torn-off door -> walk back -> ready for gameplay
+            AddAnimClip(kimiTrack, walkLoop, "WalkToDoor", 25.10, 2.15, 0.85f, 0.30, 0.30, 0.0);
+            AddAnimClip(kimiTrack, kneelInspect, "InspectDoor", 26.95, 2.45, 2.15f, 0.30, 0.30, 0.0);
+            AddAnimClip(kimiTrack, walkLoop, "WalkBack", 29.10, 1.90, 0.85f, 0.30, 0.30, 0.0);
+            AddAnimClip(kimiTrack, idleLoop, "ReadyIdle", 30.70, EndTime - 30.70, 1.00f, 0.30, 0.0, 0.0);
 
-            // --- Track 5: Airlock Door Slide Track ---
+            // --- Track 5: Airlock Door (jams, then flies off) ---
             var doorTrack = timeline.CreateTrack<AnimationTrack>(null, "Airlock Door Slide");
             doorTrack.trackOffset = TrackOffset.ApplyTransformOffsets;
             director.SetGenericBinding(doorTrack, doorAnimator);
             var doorClip = doorTrack.CreateClip(doorSlideClip);
             doorClip.start = 0.0;
-            doorClip.duration = 27.2;
+            doorClip.duration = EndTime;
             if (doorClip.asset is AnimationPlayableAsset doorAsset) doorAsset.removeStartOffset = false;
 
             // --- Track 6: Signals (Audio, Pause for [E], Shader Swap, PaperBacking, Complete) ---
@@ -193,18 +235,28 @@ namespace LostInFolds.Editor
 
             SignalAsset sigSpark = CreateOrLoadSignal("Sig_SparkBurst");
             SignalAsset sigPauseDoor = CreateOrLoadSignal("Sig_PauseForDoor");
+            SignalAsset sigJam = CreateOrLoadSignal("Sig_DoorJam");
+            SignalAsset sigBurst = CreateOrLoadSignal("Sig_DoorBurst");
+            SignalAsset sigLanded = CreateOrLoadSignal("Sig_DoorLanded");
             SignalAsset sigDaylight = CreateOrLoadSignal("Sig_DaylightSwap");
             SignalAsset sigPaperOn = CreateOrLoadSignal("Sig_EnablePaperBacking");
             SignalAsset sigComplete = CreateOrLoadSignal("Sig_CutsceneComplete");
 
-            EmitSignal(sigTrack, sigSpark, 4.50);
-            EmitSignal(sigTrack, sigPauseDoor, 14.80);
-            EmitSignal(sigTrack, sigDaylight, 17.20);
-            EmitSignal(sigTrack, sigPaperOn, 23.40);
-            EmitSignal(sigTrack, sigComplete, 27.00);
+            EmitSignal(sigTrack, sigSpark, SparkTime - 0.05);
+            EmitSignal(sigTrack, sigPauseDoor, WaitStart);
+            EmitSignal(sigTrack, sigJam, JamTime);
+            // The renderer, the paper outline and the camera all switch on the same cut.
+            EmitSignal(sigTrack, sigDaylight, BurstTime);
+            EmitSignal(sigTrack, sigPaperOn, BurstTime);
+            EmitSignal(sigTrack, sigBurst, BurstTime);
+            EmitSignal(sigTrack, sigLanded, BurstTime + DoorFlightSeconds * DoorFlight.ImpactAt);
+            EmitSignal(sigTrack, sigComplete, EndTime - 0.2);
 
             BindSignal(sigReceiver, sigSpark, introController.OnSparkBurstSignal);
             BindSignal(sigReceiver, sigPauseDoor, introController.OnPauseForDoorSignal);
+            BindSignal(sigReceiver, sigJam, introController.OnDoorJamSignal);
+            BindSignal(sigReceiver, sigBurst, introController.OnDoorBurstSignal);
+            BindSignal(sigReceiver, sigLanded, introController.OnDoorLandedSignal);
             BindSignal(sigReceiver, sigDaylight, introController.OnDaylightShaderSwapSignal);
             BindSignal(sigReceiver, sigPaperOn, introController.OnEnablePaperBackingSignal);
             BindSignal(sigReceiver, sigComplete, introController.OnCutsceneCompleteSignal);
@@ -218,7 +270,10 @@ namespace LostInFolds.Editor
             {
                 Director = director,
                 PlayerAnchor = anchorGo.transform,
-                VirtualCameras = new[] { vcam01, vcam02, vcam03, vcam04, vcam05 }
+                VirtualCameras = new[] { vcamOverhead, vcamWake, vcamWalk, vcamDoor, vcamBurst, vcamMeadow, vcamGameplay },
+                DoorScraps = doorScraps,
+                DoorRestLocalPosition = carriageRoot.InverseTransformPoint(DoorRest.position),
+                DoorRestLocalEuler = (Quaternion.Inverse(carriageRoot.rotation) * DoorRest.rotation).eulerAngles
             };
         }
 
@@ -233,9 +288,10 @@ namespace LostInFolds.Editor
             Vector3 pMidPause = car1.TransformPoint(new Vector3(0.68f, -1.62f, -0.22f));
             Vector3 pMid2 = car1.TransformPoint(new Vector3(0.95f, -1.62f, -0.05f));
             Vector3 pDoorStart = car1.TransformPoint(new Vector3(1.16f, -1.62f, 0.14f));
-            Vector3 pDoorExitStep = car1.TransformPoint(new Vector3(1.42f, -1.62f, 0.95f));
-            Vector3 pThreshold = new Vector3(3.30f, 13.32f, -15.20f);
-            Vector3 pCollapse = new Vector3(5.20f, 13.32f, -15.18f);
+            Vector3 pRunUp = car1.TransformPoint(new Vector3(0.05f, -1.62f, 1.35f));
+            Vector3 pImpact = car1.TransformPoint(new Vector3(1.55f, -1.62f, 1.45f));
+            Vector3 pLeap = Vector3.Lerp(pImpact, LandingPlace, 0.55f);
+            pLeap.y = pImpact.y - 0.12f;
 
             Vector3 lookConsole = car1.TransformPoint(new Vector3(-0.35f, -1.62f, -3.50f)) - pWake;
             lookConsole.y = 0f;
@@ -256,46 +312,57 @@ namespace LostInFolds.Editor
             float yPanel = UnwrapAngle(yWalk, yawPanel);
             float yOut = UnwrapAngle(yPanel, 92f);
             float yLookTrain = UnwrapAngle(yOut, 20f);
-            float yLookMeadow = UnwrapAngle(yLookTrain, 132f);
-            float yFinal = UnwrapAngle(yLookMeadow, 90f);
+            float yInspect = UnwrapAngle(yLookTrain, YawTo(LandingPlace, DoorInspectPlace));
+            float yInspectDoor = UnwrapAngle(yInspect, YawTo(DoorInspectPlace, DoorRest.position));
+            float yBack = UnwrapAngle(yInspectDoor, YawTo(DoorInspectPlace, meadowStop));
+            float yFinal = UnwrapAngle(yBack, 90f);
 
-            var posX = new AnimationCurve(
-                Key(0.0f, pWake.x), Key(10.0f, pWake.x),
-                Key(11.35f, pMid1.x), Key(12.10f, pMidPause.x), Key(12.60f, pMidPause.x),
-                Key(13.65f, pMid2.x), Key(14.65f, pDoorStart.x), Key(16.45f, pDoorStart.x),
-                Key(17.15f, pDoorExitStep.x), Key(17.85f, pThreshold.x), Key(18.60f, pCollapse.x),
-                Key(23.85f, pCollapse.x), Key(26.60f, meadowStop.x), Key(27.2f, meadowStop.x));
+            var stops = new (float time, Vector3 place)[]
+            {
+                (0.0f, pWake), (10.0f, pWake), (11.35f, pMid1), (12.10f, pMidPause), (12.55f, pMidPause),
+                (13.50f, pMid2), (14.30f, pDoorStart), (18.45f, pDoorStart), (19.45f, pRunUp), (19.75f, pRunUp),
+                (BurstTime, pImpact), (20.36f, pLeap), (20.68f, LandingPlace), (25.20f, LandingPlace),
+                (27.05f, DoorInspectPlace), (29.25f, DoorInspectPlace), (30.85f, meadowStop), (EndTime, meadowStop)
+            };
+            var posX = new AnimationCurve();
+            var posY = new AnimationCurve();
+            var posZ = new AnimationCurve();
+            foreach ((float time, Vector3 place) in stops)
+            {
+                posX.AddKey(Key(time, place.x));
+                posY.AddKey(Key(time, place.y));
+                posZ.AddKey(Key(time, place.z));
+            }
 
-            var posY = new AnimationCurve(
-                Key(0.0f, pWake.y), Key(10.0f, pWake.y),
-                Key(11.35f, pMid1.y), Key(12.10f, pMidPause.y), Key(12.60f, pMidPause.y),
-                Key(13.65f, pMid2.y), Key(14.65f, pDoorStart.y), Key(16.45f, pDoorStart.y),
-                Key(17.15f, pDoorExitStep.y), Key(17.85f, pThreshold.y), Key(18.60f, pCollapse.y),
-                Key(23.85f, pCollapse.y), Key(26.60f, meadowStop.y), Key(27.2f, meadowStop.y));
-
-            var posZ = new AnimationCurve(
-                Key(0.0f, pWake.z), Key(10.0f, pWake.z),
-                Key(11.35f, pMid1.z), Key(12.10f, pMidPause.z), Key(12.60f, pMidPause.z),
-                Key(13.65f, pMid2.z), Key(14.65f, pDoorStart.z), Key(16.45f, pDoorStart.z),
-                Key(17.15f, pDoorExitStep.z), Key(17.85f, pThreshold.z), Key(18.60f, pCollapse.z),
-                Key(23.85f, pCollapse.z), Key(26.60f, meadowStop.z), Key(27.2f, meadowStop.z));
+            // Kimi hits the door at full speed and keeps flying: no easing to a stop at the impact and in the air.
+            foreach (AnimationCurve curve in new[] { posX, posY, posZ })
+            {
+                for (int i = 10; i <= 11; i++)
+                {
+                    AnimationUtility.SetKeyLeftTangentMode(curve, i, AnimationUtility.TangentMode.Auto);
+                    AnimationUtility.SetKeyRightTangentMode(curve, i, AnimationUtility.TangentMode.Auto);
+                }
+            }
 
             var rotY = new AnimationCurve(
                 Key(0.0f, y0), Key(9.6f, y0),
-                Key(10.6f, yWalk), Key(13.8f, yWalk),
-                Key(14.65f, yPanel), Key(16.40f, yPanel),
-                Key(17.30f, yOut), Key(21.10f, yOut),
-                Key(22.15f, yLookTrain), Key(23.25f, yLookMeadow),
-                Key(24.05f, yFinal), Key(27.2f, yFinal));
+                Key(10.6f, yWalk), Key(13.6f, yWalk),
+                Key(14.30f, yPanel), Key(18.35f, yPanel),
+                Key(19.45f, yOut), Key(23.20f, yOut),
+                Key(24.00f, yLookTrain), Key(24.60f, yLookTrain),
+                Key(25.40f, yInspect), Key(26.70f, yInspect),
+                Key(27.10f, yInspectDoor), Key(29.15f, yInspectDoor),
+                Key(29.65f, yBack), Key(30.50f, yBack),
+                Key(31.20f, yFinal), Key(EndTime, yFinal));
 
-            // Subtle dizzy torso sway during the staggered cabin walk (10.2 - 14.6s)
+            // Subtle dizzy torso sway during the staggered cabin walk (10.2 - 14.2s)
             var rotZ = new AnimationCurve(
                 Key(0.0f, 0f), Key(10.1f, 0f),
                 Key(11.2f, 5.2f), Key(12.2f, -5.8f),
-                Key(12.9f, 3.6f), Key(13.8f, -4.4f),
-                Key(14.6f, 0f), Key(27.2f, 0f));
+                Key(12.9f, 3.6f), Key(13.6f, -3.4f),
+                Key(14.2f, 0f), Key(EndTime, 0f));
 
-            var zero = AnimationCurve.Constant(0f, 27.2f, 0f);
+            var zero = AnimationCurve.Constant(0f, EndTime, 0f);
 
             clip.SetCurve(string.Empty, typeof(Transform), "localPosition.x", posX);
             clip.SetCurve(string.Empty, typeof(Transform), "localPosition.y", posY);
@@ -308,27 +375,147 @@ namespace LostInFolds.Editor
             return clip;
         }
 
-        private static AnimationClip BuildDoorSlideClip()
+        /// <summary>The door slides a little, jams and rattles, then is rammed out of its frame and lands on the grass.</summary>
+        private static AnimationClip BuildDoorClip(Transform car1)
         {
             const string path = ClipsFolder + "/StrandedIntro_DoorSlide.anim";
+            const float FrameSeconds = 1f / 60f;
             if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
             var clip = new AnimationClip { name = "StrandedIntro_DoorSlide" };
 
-            Vector3 closedPos = new Vector3(2.14f, -0.32f, 1.45f);
-            Vector3 openPos = new Vector3(2.24f, -0.32f, 3.25f);
-            Vector3 closedEuler = new Vector3(-2f, 4f, 2f);
-            Vector3 openEuler = new Vector3(4f, 14f, -4f);
+            var closed = new Pose(new Vector3(2.14f, -0.32f, 1.45f), Quaternion.Euler(-2f, 4f, 2f));
+            var jammed = new Pose(new Vector3(2.15f, -0.32f, 1.72f), Quaternion.Euler(-3.5f, 5f, 3f));
+            var jammedWorld = new Pose(car1.TransformPoint(jammed.position), car1.rotation * jammed.rotation);
+            var flight = new DoorFlight(jammedWorld, DoorRest, 1.5f, 1);
 
-            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.x", new AnimationCurve(Key(0f, closedPos.x), Key(15.55f, closedPos.x), Key(17.25f, openPos.x), Key(27.2f, openPos.x)));
-            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.y", new AnimationCurve(Key(0f, closedPos.y), Key(27.2f, closedPos.y)));
-            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.z", new AnimationCurve(Key(0f, closedPos.z), Key(15.55f, closedPos.z), Key(16.05f, closedPos.z + 0.45f), Key(17.25f, openPos.z), Key(27.2f, openPos.z)));
+            var curves = new AnimationCurve[7];
+            for (int i = 0; i < curves.Length; i++) curves[i] = new AnimationCurve();
+            Quaternion previous = closed.rotation;
+            void Add(float time, Pose pose)
+            {
+                // q and -q are the same rotation, but a curve between them would turn the door all the way around.
+                if (Quaternion.Dot(previous, pose.rotation) < 0f)
+                {
+                    pose.rotation = new Quaternion(-pose.rotation.x, -pose.rotation.y, -pose.rotation.z, -pose.rotation.w);
+                }
 
-            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.x", new AnimationCurve(Key(0f, closedEuler.x), Key(15.55f, closedEuler.x), Key(17.25f, openEuler.x), Key(27.2f, openEuler.x)));
-            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.y", new AnimationCurve(Key(0f, closedEuler.y), Key(15.55f, closedEuler.y), Key(17.25f, openEuler.y), Key(27.2f, openEuler.y)));
-            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.z", new AnimationCurve(Key(0f, closedEuler.z), Key(15.55f, closedEuler.z), Key(17.25f, openEuler.z), Key(27.2f, openEuler.z)));
+                previous = pose.rotation;
+                float[] values =
+                {
+                    pose.position.x, pose.position.y, pose.position.z,
+                    pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w
+                };
+                for (int i = 0; i < curves.Length; i++) curves[i].AddKey(new Keyframe(time, values[i]));
+            }
+
+            Add(0f, closed);
+            Add(JamTime - 0.32f, closed);
+            Add(JamTime, jammed);
+            // Motor straining against the bent frame.
+            for (int i = 1; i <= 8; i++)
+            {
+                float fade = 1f - i / 8f;
+                Vector3 rattle = new Vector3(0f, 0f, (i % 2 == 0 ? 0.035f : -0.045f) * fade);
+                Add(JamTime + i * 0.055f, new Pose(jammed.position + rattle, jammed.rotation));
+            }
+
+            Add(BurstTime - FrameSeconds, jammed);
+            int steps = Mathf.CeilToInt(DoorFlightSeconds / FrameSeconds);
+            for (int i = 0; i <= steps; i++)
+            {
+                Pose pose = flight.Evaluate(i / (float)steps);
+                Add(BurstTime + i * FrameSeconds, new Pose(
+                    car1.InverseTransformPoint(pose.position), Quaternion.Inverse(car1.rotation) * pose.rotation));
+            }
+
+            Add(EndTime, new Pose(car1.InverseTransformPoint(DoorRest.position), Quaternion.Inverse(car1.rotation) * DoorRest.rotation));
+
+            string[] names =
+            {
+                "localPosition.x", "localPosition.y", "localPosition.z",
+                "localRotation.x", "localRotation.y", "localRotation.z", "localRotation.w"
+            };
+            for (int i = 0; i < curves.Length; i++)
+            {
+                for (int k = 0; k < curves[i].length; k++)
+                {
+                    AnimationUtility.SetKeyLeftTangentMode(curves[i], k, AnimationUtility.TangentMode.Linear);
+                    AnimationUtility.SetKeyRightTangentMode(curves[i], k, AnimationUtility.TangentMode.Linear);
+                }
+
+                clip.SetCurve(string.Empty, typeof(Transform), names[i], curves[i]);
+            }
 
             AssetDatabase.CreateAsset(clip, path);
             return clip;
+        }
+
+        /// <summary>Keeps a camera pointed at a target, softly.</summary>
+        private static void Aim(CinemachineCamera vcam, Transform target, Vector2 screenPosition, float damping)
+        {
+            vcam.LookAt = target;
+            vcam.transform.rotation = Quaternion.LookRotation(target.position - vcam.transform.position, Vector3.up);
+            var composer = vcam.gameObject.AddComponent<CinemachineRotationComposer>();
+            composer.Damping = new Vector2(damping, damping);
+            ScreenComposerSettings composition = composer.Composition;
+            composition.ScreenPosition = screenPosition;
+            composer.Composition = composition;
+        }
+
+        private static ParticleSystem CreateDoorScraps(Transform parent, Transform car1)
+        {
+            var go = new GameObject("DoorPaperScraps");
+            go.transform.SetParent(parent, false);
+            Vector3 outward = car1.TransformDirection(Vector3.right);
+            go.transform.SetPositionAndRotation(
+                car1.TransformPoint(new Vector3(2.3f, -0.4f, 1.45f)), Quaternion.LookRotation(outward + Vector3.up * 0.4f));
+
+            var scraps = go.AddComponent<ParticleSystem>();
+            scraps.Stop();
+            ParticleSystem.MainModule main = scraps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 2.0f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 9f);
+            main.gravityModifier = 0.9f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 60;
+            var anyAngle = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotation3D = true;
+            main.startRotationX = anyAngle;
+            main.startRotationY = anyAngle;
+            main.startRotationZ = anyAngle;
+            main.startSize3D = true;
+            main.startSizeX = new ParticleSystem.MinMaxCurve(0.07f, 0.24f);
+            main.startSizeY = new ParticleSystem.MinMaxCurve(0.07f, 0.2f);
+            main.startSizeZ = 0.012f;
+
+            ParticleSystem.EmissionModule emission = scraps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 45) });
+            ParticleSystem.ShapeModule shape = scraps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 34f;
+            shape.radius = 0.8f;
+            ParticleSystem.RotationOverLifetimeModule spin = scraps.rotationOverLifetime;
+            spin.enabled = true;
+            spin.separateAxes = true;
+            var anySpin = new ParticleSystem.MinMaxCurve(-5f, 5f);
+            spin.x = anySpin;
+            spin.y = anySpin;
+            spin.z = anySpin;
+
+            var scrapRenderer = go.GetComponent<ParticleSystemRenderer>();
+            scrapRenderer.renderMode = ParticleSystemRenderMode.Mesh;
+            scrapRenderer.mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            scrapRenderer.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Mat_PaperCream.mat");
+            return scraps;
+        }
+
+        private static float YawTo(Vector3 from, Vector3 to)
+        {
+            return Mathf.Atan2(to.x - from.x, to.z - from.z) * Mathf.Rad2Deg;
         }
 
         private static AnimationClip BuildVcamDollyClip(Vector3 p0, Quaternion r0, Vector3 p1, Quaternion r1, float duration)
