@@ -21,6 +21,9 @@ namespace LostInFolds.Player
         private static readonly int ClimbStateId = Animator.StringToHash("Climb");
         private static readonly int JumpStateId = Animator.StringToHash("Jump");
         private static readonly int LandStateId = Animator.StringToHash("Land");
+        private static readonly int BashStateId = Animator.StringToHash("Bash");
+        private static readonly int HeadShakeStateId = Animator.StringToHash("HeadShake");
+        private static readonly int KneelStateId = Animator.StringToHash("Kneel");
 
         [SerializeField] private PlayerController _playerController;
         [SerializeField] private GameTuningConfig _tuningConfig;
@@ -405,7 +408,15 @@ namespace LostInFolds.Player
 
         private static int GetStateId(KimiAction action)
         {
-            return action == KimiAction.Climb ? ClimbStateId : action == KimiAction.Jump ? JumpStateId : LandStateId;
+            return action switch
+            {
+                KimiAction.Climb => ClimbStateId,
+                KimiAction.Jump => JumpStateId,
+                KimiAction.Bash => BashStateId,
+                KimiAction.HeadShake => HeadShakeStateId,
+                KimiAction.Kneel => KneelStateId,
+                _ => LandStateId
+            };
         }
 
         /// <summary>Leans the whole cut-out from the feet: a little while moving, more while changing speed.</summary>

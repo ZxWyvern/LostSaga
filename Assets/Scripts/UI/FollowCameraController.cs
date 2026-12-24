@@ -52,6 +52,9 @@ namespace LostInFolds.UI
         private float _baseOrthoSize = 5f;
         private bool _hasCachedCameraProjection;
 
+        /// <summary>Whether the view shifts toward the cursor. Cutscenes turn it off.</summary>
+        public bool FollowsAim { get; set; } = true;
+
         private void Awake()
         {
             if (gameManager == null)
@@ -180,7 +183,7 @@ namespace LostInFolds.UI
 
         private Vector3 ComputeAimLookAhead()
         {
-            if (lookAheadDistance <= 0f || targetCamera == null)
+            if (!FollowsAim || lookAheadDistance <= 0f || targetCamera == null)
             {
                 return Vector3.zero;
             }

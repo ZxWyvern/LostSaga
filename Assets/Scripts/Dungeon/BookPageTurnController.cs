@@ -70,6 +70,8 @@ namespace LostInFolds.Dungeon
         private float _introElapsed;
         private bool _isIntro;
 
+        /// <summary>Whether Kimi pops up from the first page at the start. Set before Start; an opening cutscene turns it off.</summary>
+        public bool PlaysPopUpIntro { get; set; } = true;
         public int CurrentPage => _model != null ? _model.CurrentPage : 0;
         public bool IsTurning => _isIntro || (_model != null && _model.IsTurning);
 
@@ -115,6 +117,11 @@ namespace LostInFolds.Dungeon
 
         private void Start()
         {
+            if (!PlaysPopUpIntro)
+            {
+                return;
+            }
+
             player.ResetState(OnGround(player.transform.position));
             followCamera.SnapToTarget();
             _isIntro = true;

@@ -15,7 +15,12 @@ namespace LostInFolds.Player
         None,
         Climb,
         Jump,
-        Land
+        Land,
+        /// <summary>Ramming something open with the shoulder.</summary>
+        Bash,
+        HeadShake,
+        /// <summary>Kneeling down to examine something, and getting up again.</summary>
+        Kneel
     }
 
     /// <summary>Pure shape of the scripted moves: where between start and end, how high above, and which pose.</summary>
