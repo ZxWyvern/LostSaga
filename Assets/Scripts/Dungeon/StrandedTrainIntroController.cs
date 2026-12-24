@@ -95,8 +95,8 @@ namespace LostInFolds.Dungeon
             (4.5f, 7.8f, "...Kepalaku... apa kereta ini baru saja terjatuh?"),
             (10.2f, 13.3f, "Sistem kendali hancur... aku harus cari jalan keluar."),
             (14.3f, 17.6f, "Panel darurat pintu airlock masih menyala — coba tekan tombolnya!"),
-            (21.4f, 23.1f, "Macet! Harus kudobrak..."),
-            (23.8f, 27.2f, "Agh... pintu besinya keras sekali!"),
+            (21.4f, 23.7f, "Macet! Harus kudobrak..."),
+            (24.5f, 27.6f, "Agh... pintu besinya keras sekali!"),
             (29.7f, 31.8f, "Engselnya mulai goyah... satu kali lagi!"),
             (34.1f, 37.1f, "Ugh... kakiku lemas... syukurlah aku masih hidup."),
             (37.7f, 40.7f, "Langit... padang rumput kertas?! Tempat apa ini...?")

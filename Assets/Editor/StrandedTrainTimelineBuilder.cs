@@ -1,5 +1,7 @@
 #if UNITY_EDITOR
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using LostInFolds.Cutscene;
 using LostInFolds.Dungeon;
 using LostInFolds.Player;
@@ -15,7 +17,7 @@ namespace LostInFolds.Editor
 {
     /// <summary>
     /// Deterministically builds the native Unity Timeline + Cinemachine 3 3rd-person intro cutscene
-    /// (Assets/Timelines/StrandedTrainIntro.playable), 7 Virtual Cameras, animation clips, and SignalAssets.
+    /// (Assets/Timelines/StrandedTrainIntro.playable), its Virtual Cameras, animation clips, and SignalAssets.
     /// </summary>
     public static class StrandedTrainTimelineBuilder
     {
@@ -31,17 +33,69 @@ namespace LostInFolds.Editor
         // Beats in Timeline seconds. The controller loops WaitStart..WaitEnd until the player presses the button.
         private const float BlinkStart = StrandedTrainIntroController.FppBlinkStart;
         private const float SparkTime = StrandedTrainIntroController.FppBlinkEnd;
+        private const float TurnToExitStart = SparkTime + 4.2f;
+        private const float StaggerStart = SparkTime + 5.9f;
+        private const float StaggerEnd = WaitStart - 0.65f;
         private const float WaitStart = StrandedTrainIntroController.WaitLoopStart;
         private const float WaitEnd = StrandedTrainIntroController.WaitLoopEnd;
         private const float JamTime = 21.25f;
-        private const float Ram1Time = 23.45f;
+        private const float StepBack1Start = JamTime + 0.45f;
+        private const float Ram1Time = 24.15f;
+        private const float StepBack2Start = Ram1Time + 3.75f;
         private const float Ram2Time = 29.40f;
+        private const float StepBack3Start = Ram2Time + 1.60f;
         private const float BurstTime = 32.85f;
+        private const float LandTime = BurstTime + 0.68f;
+        private const float WalkToDoorStart = BurstTime + 7.45f;
+        private const float WalkBackStart = BurstTime + 11.50f;
         private const float EndTime = 46.80f;
+        /// <summary>From standing still to hitting the door.</summary>
+        private const float ChargeSeconds = 0.53f;
+        /// <summary>From hitting the door in vain to lying on the floor.</summary>
+        private const float ThrownSeconds = 0.45f;
+        private const float RecoilSeconds = 0.28f;
+        /// <summary>From touching the grass to lying still on it.</summary>
+        private const float LandingSlideSeconds = 0.30f;
         private const float DoorFlightSeconds = 1.15f;
 
+        // Camera changes.
+        private const float ButtonShotTime = StaggerEnd - 0.35f;
+        private const float PullBackStart = JamTime + 0.35f;
+        private const float PullBackSeconds = 1.3f;
+        private const float BentDoorShotStart = Ram2Time + 0.60f;
+        private const float BentDoorShotEnd = StepBack3Start - 0.10f;
+
+        // Moments of a walk loop, from 0 to 1. Clips that meet at such a moment have the same pose there, so no foot slides.
+        private const float RightFootUp = 0.25f;
+        private const float LeftFootUp = 0.75f;
+        /// <summary>The left foot stands in front, like in the idle and kneeling poses.</summary>
+        private const float LeftFootAhead = 0.90f;
+        // The same pose in the walk backwards, before the left foot goes back and after it. Kimi kneels with the feet farther apart.
+        private const float BackStepStart = 0.85f;
+        private const float BackStepEnd = 0.11f;
+        private const float BackStepFromKneeling = 0.03f;
+        // The run-up ends with the left foot swinging forward, because it is the front foot of the ram.
+        private const float ChargeStepStart = 0.41f;
+        private const float ChargeStepEnd = 0.71f;
+
+        // Places and directions inside the carriage, local to it. 90 degrees looks straight at the door.
+        private const float CabinFloorY = -1.62f;
+        private const float ExitYaw = 25f;
+        private const float ArriveYaw = 64f;
+        private const float PanelYaw = 121f;
+        private const float DoorYaw = 90f;
+        private static readonly Vector3 WakePlace = new Vector3(-0.12f, CabinFloorY, -1.70f);
+        /// <summary>Kimi's left hand reaches the emergency button from here, leaning forward by <see cref="PressLean"/>.</summary>
+        private static readonly Vector3 PanelPlace = new Vector3(1.02f, CabinFloorY, 0.39f);
+        private const float PressLean = 12f;
+        private static readonly Vector3 RunUpPlace = new Vector3(-0.30f, CabinFloorY, 1.45f);
+        /// <summary>Kimi's arms and cap touch the door here. Any closer and the body goes through it.</summary>
+        private static readonly Vector3 ImpactPlace = new Vector3(1.28f, CabinFloorY, 1.50f);
+        private static readonly Vector3 KnockedDownPlace = new Vector3(0.15f, CabinFloorY, 1.45f);
+        private static readonly Vector3 KneelPlace = new Vector3(0.85f, CabinFloorY, 1.47f);
+
         private static readonly Vector3 LandingPlace = new Vector3(5.20f, 13.32f, -15.18f);
-        private static readonly Vector3 DoorInspectPlace = new Vector3(6.95f, 13.32f, -16.75f);
+        private static readonly Vector3 DoorInspectPlace = new Vector3(7.15f, 13.32f, -16.60f);
         private static readonly Pose DoorRest = new Pose(new Vector3(8.45f, 13.62f, -18.0f), Quaternion.Euler(0f, 28f, 0f) * Quaternion.Euler(0f, 0f, 90f));
 
         public struct TimelineRigResult
@@ -92,12 +146,12 @@ namespace LostInFolds.Editor
 
             // 1. Virtual cameras. Interior positions are local to the carriage.
             Vector3 headward = carriageRoot.TransformDirection(Vector3.forward);
-            Vector3 overheadStart = carriageRoot.TransformPoint(new Vector3(0.25f, 1.05f, -1.35f));
-            Vector3 overheadEnd = carriageRoot.TransformPoint(new Vector3(0.05f, 0.75f, -1.20f));
-            Vector3 overheadFocus = carriageRoot.TransformPoint(new Vector3(-0.12f, -1.62f, -1.25f));
+            Vector3 overheadStart = carriageRoot.TransformPoint(new Vector3(0.25f, 1.05f, -0.98f));
+            Vector3 overheadEnd = carriageRoot.TransformPoint(new Vector3(0.05f, 0.80f, -0.88f));
+            Vector3 overheadFocus = carriageRoot.TransformPoint(new Vector3(-0.12f, -1.62f, -0.93f));
             Quaternion overheadStartRot = Quaternion.LookRotation(overheadFocus - overheadStart, Quaternion.AngleAxis(24f, Vector3.up) * headward);
             Quaternion overheadEndRot = Quaternion.LookRotation(overheadFocus - overheadEnd, Quaternion.AngleAxis(8f, Vector3.up) * headward);
-            CinemachineCamera vcamOverhead = CreateVcam(rigRoot, "VCam_01_Overhead", overheadStart, overheadStartRot, 58f, mildNoise, 0.10f, 0.6f);
+            CinemachineCamera vcamOverhead = CreateVcam(rigRoot, "VCam_01_Overhead", overheadStart, overheadStartRot, 66f, mildNoise, 0.10f, 0.6f);
             var overheadAnim = vcamOverhead.gameObject.AddComponent<Animator>();
 
             // FPP lying on the cockpit floor looking straight up at the flickering ceiling lights while blinking awake
@@ -108,16 +162,21 @@ namespace LostInFolds.Editor
 
             CinemachineCamera vcamWake = CreateVcam(rigRoot, "VCam_02_WakeUp",
                 carriageRoot.TransformPoint(new Vector3(1.30f, -0.30f, 1.05f)), Quaternion.identity, 50f, mildNoise, 0.14f, 0.7f);
-            Aim(vcamWake, focus, new Vector2(0.06f, 0.02f), 0.9f);
+            Aim(vcamWake, focus, new Vector2(0.06f, -0.04f), 0.9f);
 
             CinemachineCamera vcamWalk = CreateVcam(rigRoot, "VCam_03_StaggerWalk",
-                carriageRoot.TransformPoint(new Vector3(-1.20f, -0.35f, 2.35f)), Quaternion.identity, 48f, mildNoise, 0.16f, 0.8f);
-            Aim(vcamWalk, focus, new Vector2(-0.08f, 0.02f), 0.5f);
+                carriageRoot.TransformPoint(new Vector3(-1.20f, -0.35f, 2.35f)), Quaternion.identity, 51f, mildNoise, 0.16f, 0.8f);
+            Aim(vcamWalk, focus, new Vector2(-0.08f, -0.03f), 0.5f);
 
-            Vector3 doorCamPos = carriageRoot.TransformPoint(new Vector3(-1.30f, -0.45f, -0.75f));
-            Vector3 doorCamFocus = carriageRoot.TransformPoint(new Vector3(1.55f, -0.72f, 1.0f));
-            CinemachineCamera vcamDoor = CreateVcam(rigRoot, "VCam_04_JammedDoor", doorCamPos,
-                Quaternion.LookRotation(doorCamFocus - doorCamPos, Vector3.up), 54f, mildNoise, 0.14f, 0.8f);
+            // From here on the camera stays on this side of Kimi, so the door is always on the right of the picture.
+            CinemachineCamera vcamButton = CreateCabinVcam(rigRoot, "VCam_04_ButtonPress", carriageRoot,
+                new Vector3(-0.80f, -0.95f, -1.50f), new Vector3(1.40f, -0.35f, 0.25f), 46f, mildNoise, 0.10f, 0.6f);
+            // Wide enough for the whole run-up, and for Kimi lying on the floor.
+            CinemachineCamera vcamRam = CreateCabinVcam(rigRoot, "VCam_04b_RamWide", carriageRoot,
+                new Vector3(-1.50f, -0.85f, -2.05f), new Vector3(0.72f, -0.64f, 1.35f), 46f, mildNoise, 0.14f, 0.8f);
+            // Over the shoulder of the kneeling Kimi: sky and grass behind the bent door.
+            CinemachineCamera vcamBentDoor = CreateCabinVcam(rigRoot, "VCam_04c_BentDoor", carriageRoot,
+                new Vector3(-0.70f, -0.70f, 0.10f), new Vector3(2.00f, -0.50f, 1.05f), 36f, mildNoise, 0.12f, 0.7f);
 
             Vector3 burstCamPos = new Vector3(13.2f, 14.35f, -14.1f);
             CinemachineCamera vcamBurst = CreateVcam(rigRoot, "VCam_05_DoorBurst", burstCamPos,
@@ -135,13 +194,14 @@ namespace LostInFolds.Editor
             ParticleSystem doorScraps = CreateDoorScraps(rigRoot, carriageRoot);
 
             // 2. Build Smooth Transform AnimationClips
-            Vector3 pWake = carriageRoot.TransformPoint(new Vector3(-0.12f, -1.62f, -1.70f));
+            Vector3 pWake = carriageRoot.TransformPoint(WakePlace);
             Vector3 lookConsole = carriageRoot.TransformPoint(new Vector3(-0.35f, -1.62f, -3.50f)) - pWake;
             lookConsole.y = 0f;
             float yawWake = Quaternion.LookRotation(lookConsole.normalized, Vector3.up).eulerAngles.y;
             anchorGo.transform.SetPositionAndRotation(pWake, Quaternion.Euler(0f, yawWake, 0f));
 
-            AnimationClip playerPathClip = BuildPlayerPathClip(carriageRoot, meadowPlayerStop);
+            var routes = new KimiRoutes(carriageRoot, meadowPlayerStop);
+            AnimationClip playerPathClip = BuildPlayerPathClip(carriageRoot, routes, out IReadOnlyList<(float start, float end)> moves);
             AnimationClip doorSlideClip = BuildDoorClip(carriageRoot);
             AnimationClip overheadDollyClip = BuildVcamDollyClip(overheadStart, overheadStartRot, overheadEnd, overheadEndRot, BlinkStart);
 
@@ -162,9 +222,12 @@ namespace LostInFolds.Editor
 
             AddShot(cmTrack, director, vcamOverhead, "01 Overhead (Unconscious)", 0.00, BlinkStart, 0.0, 0.0);
             AddShot(cmTrack, director, vcamFppBlink, "01b FPP Ceiling Blink", BlinkStart, SparkTime - BlinkStart, 0.0, 0.0);
-            AddShot(cmTrack, director, vcamWake, "02 Wake Up", SparkTime, 13.50 - SparkTime, 0.0, 0.0);
-            AddShot(cmTrack, director, vcamWalk, "03 Stagger Walk", 13.50, 4.30, 0.0, 1.0);
-            AddShot(cmTrack, director, vcamDoor, "04 Button, Jam, 3x Ram", 16.80, BurstTime - 16.80, 1.0, 0.0);
+            AddShot(cmTrack, director, vcamWake, "02 Wake Up", SparkTime, StaggerStart - SparkTime, 0.0, 0.0);
+            AddShot(cmTrack, director, vcamWalk, "03 Stagger Walk", StaggerStart, ButtonShotTime - StaggerStart, 0.0, 0.0);
+            AddShot(cmTrack, director, vcamButton, "04 Button, Jam", ButtonShotTime, PullBackStart + PullBackSeconds - ButtonShotTime, 0.0, PullBackSeconds);
+            AddShot(cmTrack, director, vcamRam, "04b Ram 1 + 2", PullBackStart, BentDoorShotStart - PullBackStart, PullBackSeconds, 0.0);
+            AddShot(cmTrack, director, vcamBentDoor, "04c Bent Door", BentDoorShotStart, BentDoorShotEnd - BentDoorShotStart, 0.0, 0.0);
+            AddShot(cmTrack, director, vcamRam, "04b Ram 3", BentDoorShotEnd, BurstTime - BentDoorShotEnd, 0.0, 0.0);
             AddShot(cmTrack, director, vcamBurst, "05 Door Burst", BurstTime, 3.45, 0.0, 0.0);
             AddShot(cmTrack, director, vcamMeadow, "06 Meadow (Forward Collapse, Inspect Door)", BurstTime + 3.45, 9.50, 0.0, 2.60);
             AddShot(cmTrack, director, vcamGameplay, "07 Gameplay Match", BurstTime + 10.35, EndTime - (BurstTime + 10.35), 2.60, 0.0);
@@ -196,54 +259,91 @@ namespace LostInFolds.Editor
             AnimationClip layToIdle = LoadClip(Ual2FbxPath, "Armature|LayToIdle");
             AnimationClip idleLoop = LoadClip(Ual1FbxPath, "Armature|Idle_Loop");
             AnimationClip walkLoop = LoadClip(Ual1FbxPath, "Armature|Walk_Loop");
+            AnimationClip run = LoadClip(Ual1FbxPath, "Armature|Jog_Fwd_Loop");
             AnimationClip interactClip = LoadClip(Ual1FbxPath, "Armature|Interact");
+            AnimationClip knockedOut = LoadClip(Ual1FbxPath, "Armature|Death01");
+            AnimationClip dizzyIdle = LoadClip(Ual2FbxPath, "Armature|Zombie_Idle_Loop");
+            AnimationClip dizzyWalk = LoadClip(Ual2FbxPath, "Armature|Zombie_Walk_Fwd_Loop");
             AnimationClip ram = LoadClip(Ual2FbxPath, "Armature|Shield_Dash");
             AnimationClip hitKnockback = LoadClip(Ual2FbxPath, "Armature|Hit_Knockback");
-            AnimationClip hitChest = LoadClip(Ual1FbxPath, "Armature|Hit_Chest");
+            AnimationClip hitHead = LoadClip(Ual1FbxPath, "Armature|Hit_Head");
+            AnimationClip hitStagger = LoadClip(Ual2FbxPath, "Armature|Idle_Shield_Break");
             AnimationClip jumpLand = LoadClip(Ual1FbxPath, "Armature|Jump_Land");
             AnimationClip kneelInspect = LoadClip(Ual1FbxPath, "Armature|Fixing_Kneeling");
             AnimationClip crouchIdle = LoadClip(Ual1FbxPath, "Armature|Crouch_Idle_Loop");
             AnimationClip idleNo = LoadClip(Ual2FbxPath, "Armature|Idle_No_Loop");
+            // The library has no steps backwards and no steps on the spot, so these are made from its walks.
+            AnimationClip walkBackwards = BuildStepClip(walkLoop, "StrandedIntro_WalkBackwards", SampleBackwards);
+            AnimationClip stepOnSpot = BuildStepClip(walkLoop, "StrandedIntro_StepOnSpot", SampleOnSpot);
+            AnimationClip dizzyOnSpot = BuildStepClip(dizzyWalk, "StrandedIntro_DizzyOnSpot", SampleOnSpot);
 
-            // Beat 1A-1B: Lie still on cockpit floor through Overhead + FPP Ceiling Blink (0.0 - 8.05s)
-            AddAnimClip(kimiTrack, layToIdle, "LayStill", 0.00, SparkTime + 0.05, 0.02f, 0.0, 0.35, 0.0);
-            // Beat 1C: Slowly push up from floor -> stand dazed looking around
-            AddAnimClip(kimiTrack, layToIdle, "SlowWakeUp", SparkTime - 0.15, 3.40, 0.42f, 0.35, 0.35, 0.16);
-            AddAnimClip(kimiTrack, idleNo, "ProcessShock", SparkTime + 2.90, 2.75, 0.85f, 0.35, 0.35, 0.0);
-            // Beat 2: Slow staggered walk to airlock emergency panel -> breathe there until the player presses [E]
-            AddAnimClip(kimiTrack, walkLoop, "WalkStagger", 13.35, 4.45, 0.56f, 0.35, 0.30, 0.0);
-            AddAnimClip(kimiTrack, idleLoop, "WaitAtPanel", 17.50, WaitEnd + 0.10 - 17.50, 1.00f, 0.30, 0.25, 0.0);
-            // Beat 3: Press button -> door jams -> 3 escalating ram attempts!
-            AddAnimClip(kimiTrack, interactClip, "PressOverrideButton", WaitEnd - 0.15, 1.75, 1.15f, 0.25, 0.25, 0.0);
+            var steps = new List<(TimelineClip clip, float from, float to)>();
+
+            TimelineClip Play(AnimationClip clip, string label, double start, double end, double speed, double clipIn = 0.0)
+            {
+                return AddAnimClip(kimiTrack, clip, label, start, end - start, (float)speed, clipIn);
+            }
+
+            // Plays a walk loop from one of its moments to another. One round of the loop is two steps.
+            void PlaySteps(AnimationClip clip, string label, double start, double end, float from, float to)
+            {
+                TimelineClip step = Play(clip, label, start, end, 1.0);
+                if (step != null) steps.Add((step, from, to));
+            }
+
+            void PlayCharge(int attempt, double hitTime, double ramEnd)
+            {
+                Play(idleLoop, "Brace" + attempt, hitTime - 0.90, hitTime - 0.43, 1.0);
+                PlaySteps(run, "Charge" + attempt, hitTime - 0.58, hitTime - 0.13, ChargeStepStart, ChargeStepEnd);
+                Play(ram, "RamDoor" + attempt, hitTime - 0.25, ramEnd, 0.9, 0.10);
+            }
+
+            // Beat 1: Knocked out on the floor. The switch to the wake-up pose is hidden by the camera cut at SparkTime.
+            Play(knockedOut, "KnockedOut", 0.00, SparkTime, 0.05, 2.1);
+            // Push up -> catch breath on one knee -> stand hunched and dizzy -> turn around with small steps
+            Play(layToIdle, "PushUp", SparkTime, SparkTime + 2.40, 0.40);
+            Play(crouchIdle, "KneelDazed", SparkTime + 1.80, SparkTime + 3.70, 0.80);
+            Play(dizzyIdle, "StandDizzy", SparkTime + 3.00, TurnToExitStart + 0.35, 0.75);
+            PlaySteps(dizzyOnSpot, "TurnToExit", TurnToExitStart, StaggerStart + 0.25, LeftFootUp, LeftFootUp + 2f);
+            // Beat 2: Stagger to the airlock emergency panel -> breathe there until the player presses [E]
+            PlaySteps(dizzyWalk, "Stagger", StaggerStart - 0.05, StaggerEnd + 0.10, LeftFootUp, RightFootUp + 2f);
+            PlaySteps(stepOnSpot, "TurnToPanel", StaggerEnd - 0.15, WaitStart - 0.10, RightFootUp, LeftFootUp);
+            Play(idleLoop, "WaitAtPanel", WaitStart - 0.35, WaitEnd + 0.10, 1.0);
+            // Beat 3: Press button -> door jams with a bang -> 3 escalating ram attempts!
+            Play(interactClip, "PressOverrideButton", WaitEnd - 0.15, JamTime + 0.20, 1.15);
+            Play(hitHead, "Flinch", JamTime - 0.02, JamTime + 0.55, 0.8);
             // Ram #1: bounces off heavy metal door -> single unbroken slow LayToIdle (zero mid-clip pops!)
-            AddAnimClip(kimiTrack, walkLoop, "StepBack1", 21.80, 1.10, 0.95f, 0.25, 0.20, 0.0);
-            AddAnimClip(kimiTrack, idleLoop, "Brace1", 22.75, 0.40, 1.00f, 0.20, 0.10, 0.0);
-            AddAnimClip(kimiTrack, ram, "RamDoor1", 23.05, 0.55, 0.92f, 0.10, 0.12, 0.0);
-            AddAnimClip(kimiTrack, hitKnockback, "Recoil1", Ram1Time + 0.05, 0.65, 0.92f, 0.12, 0.38, 0.0);
-            AddAnimClip(kimiTrack, layToIdle, "UnbrokenRise1", 23.85, 4.25, 0.36f, 0.38, 0.35, 0.00);
-
-            // Ram #2: bends frame outward -> standing recoil (Hit_Chest, never lies down!) -> drops to knees -> smooth blend to StepBack3
-            AddAnimClip(kimiTrack, walkLoop, "StepBack2", 27.85, 0.90, 0.92f, 0.35, 0.20, 0.0);
-            AddAnimClip(kimiTrack, idleLoop, "Brace2", 28.60, 0.42, 1.00f, 0.20, 0.10, 0.0);
-            AddAnimClip(kimiTrack, ram, "RamDoor2", 28.95, 0.58, 0.92f, 0.10, 0.12, 0.0);
-            AddAnimClip(kimiTrack, hitChest, "Recoil2", Ram2Time + 0.04, 0.48, 0.72f, 0.12, 0.28, 0.0);
-            AddAnimClip(kimiTrack, crouchIdle, "KneelRecover2", 29.70, 1.75, 0.72f, 0.28, 0.45, 0.0);
-
+            PlaySteps(walkBackwards, "StepBack1", StepBack1Start - 0.15, Ram1Time - 0.70, BackStepStart, BackStepEnd + 2f);
+            PlayCharge(1, Ram1Time, Ram1Time + 0.10);
+            Play(hitKnockback, "Recoil1", Ram1Time + 0.02, Ram1Time + 0.90, 0.92);
+            Play(layToIdle, "UnbrokenRise1", Ram1Time + 0.60, StepBack2Start + 0.20, 0.47);
+            // Ram #2: bends frame outward -> standing recoil (never lies down!) -> drops to one knee
+            PlaySteps(walkBackwards, "StepBack2", StepBack2Start - 0.05, Ram2Time - 0.70, BackStepStart, BackStepEnd + 1f);
+            PlayCharge(2, Ram2Time, Ram2Time + 0.10);
+            Play(hitStagger, "Recoil2", Ram2Time + 0.02, Ram2Time + 0.70, 0.9, 0.10);
+            Play(crouchIdle, "KneelRecover2", Ram2Time + 0.40, StepBack3Start + 0.15, 0.72);
             // Ram #3: final desperate charge -> rips door off its frame!
-            AddAnimClip(kimiTrack, walkLoop, "StepBack3", 31.15, 0.95, 0.95f, 0.45, 0.20, 0.0);
-            AddAnimClip(kimiTrack, idleLoop, "Brace3", 31.95, 0.45, 1.00f, 0.20, 0.10, 0.0);
-            AddAnimClip(kimiTrack, ram, "RamDoor3_Burst", 32.35, 1.02, 0.85f, 0.10, 0.22, 0.0);
+            PlaySteps(walkBackwards, "StepBack3", StepBack3Start - 0.15, BurstTime - 0.70, BackStepFromKneeling, BackStepStart);
+            PlayCharge(3, BurstTime, BurstTime + 0.55);
 
             // Beat 4: Fall FORWARD ("tersungkur ke depan") onto grass -> hands down -> single unbroken slow rise!
-            AddAnimClip(kimiTrack, jumpLand, "ForwardLand", BurstTime + 0.35, 0.72, 0.85f, 0.22, 0.35, 0.0);
-            AddAnimClip(kimiTrack, kneelInspect, "TersungkurForward", BurstTime + 0.80, 4.30, 0.96f, 0.35, 0.40, 0.90);
-            AddAnimClip(kimiTrack, idleNo, "LookAround", BurstTime + 4.80, 2.50, 0.90f, 0.40, 0.30, 0.0);
+            Play(jumpLand, "ForwardLand", BurstTime + 0.33, BurstTime + 1.07, 0.85);
+            Play(kneelInspect, "TersungkurForward", BurstTime + 0.80, BurstTime + 4.75, 0.96, 1.25);
+            PlaySteps(stepOnSpot, "TurnToTrain", BurstTime + 4.50, BurstTime + 5.65, LeftFootUp, LeftFootUp + 1f);
+            Play(idleNo, "LookAround", BurstTime + 5.35, WalkToDoorStart - 0.55, 0.90);
 
             // Beat 5: Inspect the torn-off door -> walk back -> ready for gameplay
-            AddAnimClip(kimiTrack, walkLoop, "WalkToDoor", BurstTime + 7.05, 2.15, 0.85f, 0.30, 0.30, 0.0);
-            AddAnimClip(kimiTrack, kneelInspect, "InspectDoor", BurstTime + 8.90, 2.45, 2.15f, 0.30, 0.30, 0.0);
-            AddAnimClip(kimiTrack, walkLoop, "WalkBack", BurstTime + 11.05, 1.90, 0.85f, 0.30, 0.30, 0.0);
-            AddAnimClip(kimiTrack, idleLoop, "ReadyIdle", BurstTime + 12.65, EndTime - (BurstTime + 12.65), 1.00f, 0.30, 0.0, 0.0);
+            double atDoor = WalkToDoorStart + routes.ToDoor.Seconds;
+            double atStop = WalkBackStart + routes.FromDoor.Seconds;
+            PlaySteps(stepOnSpot, "TurnToDoor", WalkToDoorStart - 0.85, WalkToDoorStart + 0.15, RightFootUp, RightFootUp + 1f);
+            PlaySteps(walkLoop, "WalkToDoor", WalkToDoorStart - 0.10, atDoor + 0.15, RightFootUp, LeftFootAhead + 1f);
+            Play(kneelInspect, "InspectDoor", atDoor - 0.15, WalkBackStart - 0.50, 2.4);
+            PlaySteps(stepOnSpot, "TurnBack", WalkBackStart - 0.80, WalkBackStart + 0.15, LeftFootUp, LeftFootUp + 1f);
+            PlaySteps(walkLoop, "WalkBack", WalkBackStart - 0.10, atStop + 0.10, LeftFootUp, LeftFootUp + 1f);
+            PlaySteps(stepOnSpot, "TurnForward", atStop - 0.10, atStop + 0.65, LeftFootUp, RightFootUp + 1f);
+            Play(idleLoop, "ReadyIdle", atStop + 0.40, EndTime, 1.0);
+            BlendOverlaps(kimiTrack);
+            foreach ((TimelineClip clip, float from, float to) in steps) FitSteps(clip, from, to);
 
             // --- Track 5: Airlock Door (jams, then flies off) ---
             var doorTrack = timeline.CreateTrack<AnimationTrack>(null, "Airlock Door Slide");
@@ -302,6 +402,9 @@ namespace LostInFolds.Editor
             BindSignal(sigReceiver, sigPaperOn, introController.OnEnablePaperBackingSignal);
             BindSignal(sigReceiver, sigComplete, introController.OnCutsceneCompleteSignal);
 
+            FitPathToGround(director, player, anchorGo.transform, jammedDoorLeaf, carriageRoot, playerPathClip, moves);
+
+            EditorUtility.SetDirty(playerPathClip);
             EditorUtility.SetDirty(timeline);
             EditorUtility.SetDirty(director);
             EditorUtility.SetDirty(sigReceiver);
@@ -311,125 +414,241 @@ namespace LostInFolds.Editor
             {
                 Director = director,
                 PlayerAnchor = anchorGo.transform,
-                VirtualCameras = new[] { vcamOverhead, vcamFppBlink, vcamWake, vcamWalk, vcamDoor, vcamBurst, vcamMeadow, vcamGameplay },
+                VirtualCameras = new[] { vcamOverhead, vcamFppBlink, vcamWake, vcamWalk, vcamButton, vcamRam, vcamBentDoor, vcamBurst, vcamMeadow, vcamGameplay },
                 DoorScraps = doorScraps,
                 DoorRestLocalPosition = carriageRoot.InverseTransformPoint(DoorRest.position),
                 DoorRestLocalEuler = (Quaternion.Inverse(carriageRoot.rotation) * DoorRest.rotation).eulerAngles
             };
         }
 
-        private static AnimationClip BuildPlayerPathClip(Transform car1, Vector3 meadowStop)
+        /// <summary>The walks of the cutscene. A route should be about as long as the steps of its walk clip.</summary>
+        private sealed class KimiRoutes
         {
-            const string path = ClipsFolder + "/StrandedIntro_PlayerPath.anim";
-            if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
-            var clip = new AnimationClip { name = "StrandedIntro_PlayerPath" };
+            private const float EaseSeconds = 0.35f;
 
-            Vector3 pWake = car1.TransformPoint(new Vector3(-0.12f, -1.62f, -1.70f));
-            Vector3 pMid1 = car1.TransformPoint(new Vector3(0.32f, -1.62f, -0.78f));
-            Vector3 pMidPause = car1.TransformPoint(new Vector3(0.68f, -1.62f, -0.22f));
-            Vector3 pMid2 = car1.TransformPoint(new Vector3(0.95f, -1.62f, -0.05f));
-            Vector3 pDoorStart = car1.TransformPoint(new Vector3(1.16f, -1.62f, 0.14f));
-            Vector3 pRunUp = car1.TransformPoint(new Vector3(0.05f, -1.62f, 1.35f));
-            Vector3 pFallBack = car1.TransformPoint(new Vector3(0.42f, -1.62f, 1.38f));
-            Vector3 pRecoil = car1.TransformPoint(new Vector3(0.58f, -1.62f, 1.38f));
-            Vector3 pImpact = car1.TransformPoint(new Vector3(1.55f, -1.62f, 1.45f));
-            Vector3 pLeap = Vector3.Lerp(pImpact, LandingPlace, 0.55f);
-            pLeap.y = pImpact.y - 0.12f;
+            public readonly WalkRoute ToPanel;
+            public readonly WalkRoute StepBack1;
+            public readonly WalkRoute StepBack2;
+            public readonly WalkRoute StepBack3;
+            public readonly WalkRoute ToDoor;
+            public readonly WalkRoute FromDoor;
 
-            Vector3 lookConsole = car1.TransformPoint(new Vector3(-0.35f, -1.62f, -3.50f)) - pWake;
-            lookConsole.y = 0f;
-            float yawWake = Quaternion.LookRotation(lookConsole.normalized, Vector3.up).eulerAngles.y;
-
-            Vector3 lookDoorWalk = pDoorStart - pWake;
-            lookDoorWalk.y = 0f;
-            float yawWalkDoor = Quaternion.LookRotation(lookDoorWalk.normalized, Vector3.up).eulerAngles.y;
-
-            // Face straight into the glowing AirlockOverridePanel on the right wall (+X local)
-            Vector3 lookPanel = car1.TransformPoint(new Vector3(1.78f, -1.62f, 0.14f)) - pDoorStart;
-            lookPanel.y = 0f;
-            float yawPanel = Quaternion.LookRotation(lookPanel.normalized, Vector3.up).eulerAngles.y;
-
-            // Unwrap yaw angles smoothly to avoid 360-degree spin artifacts
-            float y0 = yawWake;
-            float yWalk = UnwrapAngle(y0, yawWalkDoor);
-            float yPanel = UnwrapAngle(yWalk, yawPanel);
-            float yOut = UnwrapAngle(yPanel, 92f);
-            float yLookTrain = UnwrapAngle(yOut, 20f);
-            float yInspect = UnwrapAngle(yLookTrain, YawTo(LandingPlace, DoorInspectPlace));
-            float yInspectDoor = UnwrapAngle(yInspect, YawTo(DoorInspectPlace, DoorRest.position));
-            float yBack = UnwrapAngle(yInspectDoor, YawTo(DoorInspectPlace, meadowStop));
-            float yFinal = UnwrapAngle(yBack, 90f);
-
-            var stops = new (float time, Vector3 place)[]
+            public KimiRoutes(Transform car1, Vector3 meadowStop)
             {
-                (0.0f, pWake), (13.40f, pWake), (14.75f, pMid1), (15.50f, pMidPause), (15.95f, pMidPause),
-                (16.90f, pMid2), (17.70f, pDoorStart), (21.85f, pDoorStart),
-                // Ram #1: step back -> charge -> knocked onto floor -> stay in place during unbroken LayToIdle
-                (22.80f, pRunUp), (23.10f, pRunUp), (Ram1Time, pImpact), (24.05f, pFallBack), (27.95f, pFallBack),
-                // Ram #2: step back -> charge -> recoil to knees -> stay in place during Crouch_Idle_Loop
-                (28.65f, pRunUp), (29.00f, pRunUp), (Ram2Time, pImpact), (29.95f, pRecoil), (31.30f, pRecoil),
-                // Ram #3: final run-up -> burst FORWARD onto grass!
-                (32.00f, pRunUp), (32.40f, pRunUp), (BurstTime, pImpact), (BurstTime + 0.36f, pLeap),
-                (BurstTime + 0.68f, LandingPlace), (BurstTime + 7.15f, LandingPlace),
-                (BurstTime + 9.00f, DoorInspectPlace), (BurstTime + 11.20f, DoorInspectPlace),
-                (BurstTime + 12.80f, meadowStop), (EndTime, meadowStop)
-            };
-            var posX = new AnimationCurve();
-            var posY = new AnimationCurve();
-            var posZ = new AnimationCurve();
-            int burstKeyIndex = -1;
-            for (int idx = 0; idx < stops.Length; idx++)
+                Vector3 awayFromDoor = -CabinDirection(car1, DoorYaw);
+                Vector3 runUp = car1.TransformPoint(RunUpPlace);
+                ToPanel = new WalkRoute(
+                    car1.TransformPoint(WakePlace), CabinDirection(car1, ExitYaw),
+                    car1.TransformPoint(PanelPlace), CabinDirection(car1, ArriveYaw), StaggerEnd - StaggerStart, EaseSeconds);
+                StepBack1 = new WalkRoute(
+                    car1.TransformPoint(PanelPlace), -CabinDirection(car1, PanelYaw), runUp, awayFromDoor, 1.70f, EaseSeconds);
+                StepBack2 = new WalkRoute(
+                    car1.TransformPoint(KnockedDownPlace), awayFromDoor, runUp, awayFromDoor, 0.75f, EaseSeconds);
+                StepBack3 = new WalkRoute(
+                    car1.TransformPoint(KneelPlace), awayFromDoor, runUp, awayFromDoor, 1.15f, EaseSeconds);
+
+                Vector3 toDoor = DoorInspectPlace - LandingPlace;
+                ToDoor = new WalkRoute(LandingPlace, toDoor, DoorInspectPlace, toDoor, 2.20f, EaseSeconds);
+                Vector3 toStop = meadowStop - DoorInspectPlace;
+                FromDoor = new WalkRoute(DoorInspectPlace, toStop, meadowStop, toStop, 1.60f, EaseSeconds);
+            }
+        }
+
+        /// <summary>Records where Kimi stands and which way Kimi faces. Every move starts where the previous one ended.</summary>
+        private sealed class AnchorPath
+        {
+            private const float WalkKeysPerSecond = 10f;
+            /// <summary>Speed at the moment of an impact, compared with the average speed of that move.</summary>
+            private const float ImpactPace = 1.8f;
+            private const float SlopeSeconds = 0.02f;
+
+            private readonly List<Keyframe>[] _placeKeys = { new List<Keyframe>(), new List<Keyframe>(), new List<Keyframe>() };
+            private readonly List<Keyframe> _yawKeys = new List<Keyframe>();
+            private readonly List<(float start, float end)> _moves = new List<(float, float)>();
+            private Vector3 _place;
+            private float _yaw;
+
+            public AnchorPath(Vector3 place, float yaw)
             {
-                (float time, Vector3 place) = stops[idx];
-                if (Mathf.Approximately(time, BurstTime)) burstKeyIndex = idx;
-                posX.AddKey(Key(time, place.x));
-                posY.AddKey(Key(time, place.y));
-                posZ.AddKey(Key(time, place.z));
+                _place = place;
+                _yaw = yaw;
+                AddPlace(0f, Vector3.zero, Vector3.zero);
+                AddKey(_yawKeys, 0f, yaw, 0f, 0f);
             }
 
-            // Kimi hits the door at full speed on Ram #3 and keeps flying: no easing to a stop at impact and in the air.
-            if (burstKeyIndex >= 0)
+            public AnimationCurve Yaw => new AnimationCurve(_yawKeys.ToArray());
+
+            /// <summary>When Kimi goes from one place to another. In between, Kimi stays or turns on the spot.</summary>
+            public IReadOnlyList<(float start, float end)> Moves => _moves;
+
+            public AnimationCurve PlaceCurve(int axis)
             {
-                foreach (AnimationCurve curve in new[] { posX, posY, posZ })
+                return new AnimationCurve(_placeKeys[axis].ToArray());
+            }
+
+            public void TurnTo(float yaw, float start, float end)
+            {
+                AddKey(_yawKeys, start, _yaw, 0f, 0f);
+                _yaw = UnwrapAngle(_yaw, yaw);
+                AddKey(_yawKeys, end, _yaw, 0f, 0f);
+            }
+
+            public void Walk(WalkRoute route, float start, bool isBackwards = false)
+            {
+                float YawAt(float time)
                 {
-                    for (int i = burstKeyIndex; i <= burstKeyIndex + 1; i++)
-                    {
-                        AnimationUtility.SetKeyLeftTangentMode(curve, i, AnimationUtility.TangentMode.Auto);
-                        AnimationUtility.SetKeyRightTangentMode(curve, i, AnimationUtility.TangentMode.Auto);
-                    }
+                    Vector3 direction = route.DirectionAt(time);
+                    return UnwrapAngle(_yaw, YawOf(isBackwards ? -direction : direction));
+                }
+
+                _moves.Add((start, start + route.Seconds));
+                int steps = Mathf.CeilToInt(route.Seconds * WalkKeysPerSecond);
+                for (int i = 0; i <= steps; i++)
+                {
+                    float time = route.Seconds * i / steps;
+                    Vector3 velocity = route.DirectionAt(time) * route.SpeedAt(time);
+                    _place = route.PositionAt(time);
+                    AddPlace(start + time, velocity, velocity);
+                    float slope = (YawAt(time + SlopeSeconds) - YawAt(time - SlopeSeconds)) / (2f * SlopeSeconds);
+                    _yaw = YawAt(time);
+                    AddKey(_yawKeys, start + time, _yaw, slope, slope);
                 }
             }
 
-            var rotY = new AnimationCurve(
-                Key(0.0f, y0), Key(13.0f, y0),
-                Key(14.0f, yWalk), Key(17.0f, yWalk),
-                Key(17.70f, yPanel), Key(21.75f, yPanel),
-                Key(22.80f, yOut), Key(BurstTime + 5.15f, yOut),
-                Key(BurstTime + 5.95f, yLookTrain), Key(BurstTime + 6.55f, yLookTrain),
-                Key(BurstTime + 7.35f, yInspect), Key(BurstTime + 8.65f, yInspect),
-                Key(BurstTime + 9.05f, yInspectDoor), Key(BurstTime + 11.10f, yInspectDoor),
-                Key(BurstTime + 11.60f, yBack), Key(BurstTime + 12.45f, yBack),
-                Key(BurstTime + 13.15f, yFinal), Key(EndTime, yFinal));
+            /// <summary>Starts from standing still and is fastest at the end.</summary>
+            public void ChargeTo(Vector3 place, float start, float end)
+            {
+                MoveTo(place, start, end, Vector3.zero, (place - _place) * (ImpactPace / (end - start)));
+            }
 
+            /// <summary>Is fastest at the start and slides to a stop.</summary>
+            public void BounceTo(Vector3 place, float start, float end)
+            {
+                MoveTo(place, start, end, (place - _place) * (ImpactPace / (end - start)), Vector3.zero);
+            }
+
+            /// <summary>Like <see cref="BounceTo"/>, but as the last part of the move before it.</summary>
+            public void SlideOnTo(Vector3 place, float end)
+            {
+                (float start, float slideStart) = _moves[_moves.Count - 1];
+                BounceTo(place, slideStart, end);
+                _moves.RemoveAt(_moves.Count - 1);
+                _moves[_moves.Count - 1] = (start, end);
+            }
+
+            public void MoveTo(Vector3 place, float start, float end, Vector3 startVelocity, Vector3 endVelocity)
+            {
+                _moves.Add((start, end));
+                AddPlace(start, Vector3.zero, startVelocity);
+                _place = place;
+                AddPlace(end, endVelocity, Vector3.zero);
+            }
+
+            private void AddPlace(float time, Vector3 velocityIn, Vector3 velocityOut)
+            {
+                for (int axis = 0; axis < _placeKeys.Length; axis++)
+                {
+                    AddKey(_placeKeys[axis], time, _place[axis], velocityIn[axis], velocityOut[axis]);
+                }
+            }
+
+            /// <summary>A move that starts on the last key only changes how the curve leaves that key.</summary>
+            private static void AddKey(List<Keyframe> keys, float time, float value, float slopeIn, float slopeOut)
+            {
+                int last = keys.Count - 1;
+                if (last >= 0 && Mathf.Abs(keys[last].time - time) < 0.001f)
+                {
+                    Keyframe key = keys[last];
+                    key.outTangent = slopeOut;
+                    keys[last] = key;
+                    return;
+                }
+
+                keys.Add(new Keyframe(time, value, slopeIn, slopeOut));
+            }
+        }
+
+        private static AnimationClip BuildPlayerPathClip(
+            Transform car1, KimiRoutes routes, out IReadOnlyList<(float start, float end)> moves)
+        {
+            const string path = ClipsFolder + "/StrandedIntro_PlayerPath.anim";
+            const float LookAtTrainYaw = 20f;
+            const float LandedYaw = 92f;
+            const float GameplayYaw = 90f;
+            const float LandingSlide = 0.35f;
+            const float HopSpeed = 1.8f;
+            if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
+            var clip = new AnimationClip { name = "StrandedIntro_PlayerPath" };
+
+            Vector3 pWake = car1.TransformPoint(WakePlace);
+            Vector3 pImpact = car1.TransformPoint(ImpactPlace);
+            Vector3 lookConsole = car1.TransformPoint(new Vector3(-0.35f, -1.62f, -3.50f)) - pWake;
+            lookConsole.y = 0f;
+            float doorYaw = YawOf(CabinDirection(car1, DoorYaw));
+
+            // Wake up -> turn around -> stagger to the panel
+            var kimi = new AnchorPath(pWake, YawOf(lookConsole));
+            kimi.TurnTo(YawOf(routes.ToPanel.DirectionAt(0f)), TurnToExitStart + 0.10f, StaggerStart);
+            kimi.Walk(routes.ToPanel, StaggerStart);
+            kimi.TurnTo(YawOf(CabinDirection(car1, PanelYaw)), StaggerEnd, WaitStart - 0.15f);
+            // Ram #1: step back -> charge -> knocked onto the floor -> stay in place while getting up
+            kimi.Walk(routes.StepBack1, StepBack1Start, true);
+            kimi.ChargeTo(pImpact, Ram1Time - ChargeSeconds, Ram1Time);
+            kimi.BounceTo(car1.TransformPoint(KnockedDownPlace), Ram1Time, Ram1Time + ThrownSeconds);
+            // Ram #2: step back -> charge -> recoil to one knee
+            kimi.Walk(routes.StepBack2, StepBack2Start, true);
+            kimi.ChargeTo(pImpact, Ram2Time - ChargeSeconds, Ram2Time);
+            kimi.BounceTo(car1.TransformPoint(KneelPlace), Ram2Time, Ram2Time + RecoilSeconds);
+            // Ram #3: final run-up -> burst FORWARD through the doorway and slide over the grass
+            kimi.Walk(routes.StepBack3, StepBack3Start, true);
+            kimi.ChargeTo(pImpact, BurstTime - ChargeSeconds, BurstTime);
+            Vector3 flight = LandingPlace - pImpact;
+            flight.y = 0f;
+            Vector3 touchDown = LandingPlace - flight.normalized * LandingSlide;
+            Vector3 flightVelocity = (touchDown - pImpact) / (LandTime - BurstTime);
+            flightVelocity.y = HopSpeed;
+            Vector3 fallVelocity = flightVelocity + Physics.gravity * (LandTime - BurstTime);
+            kimi.TurnTo(LandedYaw, BurstTime, LandTime);
+            kimi.MoveTo(touchDown, BurstTime, LandTime, flightVelocity, fallVelocity);
+            kimi.SlideOnTo(LandingPlace, LandTime + LandingSlideSeconds);
+            // Look around -> walk to the torn-off door -> walk back
+            float atDoor = WalkToDoorStart + routes.ToDoor.Seconds;
+            float atStop = WalkBackStart + routes.FromDoor.Seconds;
+            kimi.TurnTo(LookAtTrainYaw, BurstTime + 4.75f, BurstTime + 5.50f);
+            kimi.TurnTo(YawOf(routes.ToDoor.DirectionAt(0f)), WalkToDoorStart - 0.75f, WalkToDoorStart);
+            kimi.Walk(routes.ToDoor, WalkToDoorStart);
+            kimi.TurnTo(YawOf(DoorRest.position - DoorInspectPlace), atDoor, atDoor + 0.35f);
+            kimi.TurnTo(YawOf(routes.FromDoor.DirectionAt(0f)), WalkBackStart - 0.60f, WalkBackStart);
+            kimi.Walk(routes.FromDoor, WalkBackStart);
+            kimi.TurnTo(GameplayYaw, atStop, atStop + 0.55f);
+            moves = kimi.Moves;
+
+            // Kimi lies along the tilted floor and straightens up while standing.
+            Vector3 lyingTilt = Quaternion.LookRotation(Vector3.ProjectOnPlane(lookConsole, car1.up), car1.up).eulerAngles;
+            float standing = SparkTime + 3.2f;
             // Forward torso pitch (+X) right as Kimi lands onto the grass ("tersungkur ke depan"), returning upright as she stands
             var rotX = new AnimationCurve(
-                Key(0.0f, 0f), Key(BurstTime + 0.35f, 0f),
-                Key(BurstTime + 0.78f, 18f), Key(BurstTime + 2.30f, 10f),
+                Key(0f, UnwrapAngle(0f, lyingTilt.x)), Key(SparkTime + 0.8f, UnwrapAngle(0f, lyingTilt.x)), Key(standing, 0f),
+                Key(WaitEnd + 0.05f, 0f), Key(JamTime - 0.40f, PressLean), Key(JamTime - 0.05f, PressLean), Key(JamTime + 0.35f, 0f),
+                Key(BurstTime + 0.35f, 0f), Key(BurstTime + 0.78f, 18f), Key(BurstTime + 2.30f, 10f),
                 Key(BurstTime + 4.30f, 0f), Key(EndTime, 0f));
-
-            // Subtle dizzy torso sway during the staggered cabin walk (13.6 - 17.6s)
             var rotZ = new AnimationCurve(
-                Key(0.0f, 0f), Key(13.5f, 0f),
-                Key(14.6f, 5.2f), Key(15.6f, -5.8f),
-                Key(16.3f, 3.6f), Key(17.0f, -3.4f),
-                Key(17.6f, 0f), Key(EndTime, 0f));
+                Key(0f, UnwrapAngle(0f, lyingTilt.z)), Key(SparkTime + 0.8f, UnwrapAngle(0f, lyingTilt.z)), Key(standing, 0f), Key(EndTime, 0f));
 
-            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.x", posX);
-            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.y", posY);
-            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.z", posZ);
+            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.x", kimi.PlaceCurve(0));
+            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.y", kimi.PlaceCurve(1));
+            clip.SetCurve(string.Empty, typeof(Transform), "localPosition.z", kimi.PlaceCurve(2));
             clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.x", rotX);
-            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.y", rotY);
+            clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.y", kimi.Yaw);
             clip.SetCurve(string.Empty, typeof(Transform), "localEulerAnglesRaw.z", rotZ);
+
+            // The cameras aim at Kimi's body: low while lying down, chest-high once standing.
+            float upright = SparkTime + 3.6f;
+            clip.SetCurve("KimiFocus", typeof(Transform), "localPosition.x", AnimationCurve.Constant(0f, EndTime, 0f));
+            clip.SetCurve("KimiFocus", typeof(Transform), "localPosition.y", new AnimationCurve(
+                Key(0f, 0.25f), Key(SparkTime, 0.25f), Key(upright, 1.05f), Key(EndTime, 1.05f)));
+            clip.SetCurve("KimiFocus", typeof(Transform), "localPosition.z", new AnimationCurve(
+                Key(0f, -0.45f), Key(SparkTime, -0.45f), Key(upright, 0f), Key(EndTime, 0f)));
 
             AssetDatabase.CreateAsset(clip, path);
             return clip;
@@ -522,6 +741,354 @@ namespace LostInFolds.Editor
             return clip;
         }
 
+        /// <summary>How Kimi's body touches the ground at one moment of the cutscene.</summary>
+        private struct Footing
+        {
+            public Vector3 Anchor;
+            /// <summary>How far Kimi must go up (or down) to touch the ground.</summary>
+            public float Lift;
+            /// <summary>How far the feet on the ground slid since the moment before.</summary>
+            public Vector3 Slide;
+        }
+
+        private static bool IsFlying(float time)
+        {
+            return time >= BurstTime && time < LandTime;
+        }
+
+        /// <summary>Kimi runs, is thrown, or slides here. Everywhere else a foot on the ground must stay where it is.</summary>
+        private static bool IsSlidingAllowed(float time)
+        {
+            bool isIn(float start, float end) => time >= start && time <= end;
+            return isIn(Ram1Time - ChargeSeconds, Ram1Time + ThrownSeconds)
+                || isIn(Ram2Time - ChargeSeconds, Ram2Time + RecoilSeconds)
+                || isIn(BurstTime - ChargeSeconds, LandTime + LandingSlideSeconds);
+        }
+
+        /// <summary>
+        /// The animation clips are made for another body: Kimi's back, hands and knees sink into the ground, and the feet slide.
+        /// So this moves the path a little up or down, and lets the feet on the ground lead the way.
+        /// </summary>
+        private static void FitPathToGround(
+            PlayableDirector director, PlayerController player, Transform anchor, Transform door, Transform car1,
+            AnimationClip pathClip, IReadOnlyList<(float start, float end)> moves)
+        {
+            const float StepSeconds = 1f / 30f;
+            const float Tolerance = 0.002f;
+            string[] names = { "m_LocalPosition.x", "m_LocalPosition.y", "m_LocalPosition.z" };
+            if (player == null) return;
+
+            Footing[] footings = MeasureFootings(director, player, anchor, door, car1, StepSeconds);
+            Vector3[] detours = FollowFeet(footings, moves, StepSeconds);
+            EditorCurveBinding[] bindings = System.Array.ConvertAll(
+                names, name => EditorCurveBinding.FloatCurve(string.Empty, typeof(Transform), name));
+            var samples = new float[bindings.Length][];
+            for (int axis = 0; axis < samples.Length; axis++)
+            {
+                AnimationCurve planned = AnimationUtility.GetEditorCurve(pathClip, bindings[axis]);
+                samples[axis] = new float[footings.Length];
+                for (int i = 0; i < footings.Length; i++)
+                {
+                    Vector3 move = detours[i] + Vector3.up * SmoothLift(footings, i, StepSeconds);
+                    samples[axis][i] = planned.Evaluate(i * StepSeconds) + move[axis];
+                }
+            }
+
+            AnimationCurve[] fitted = CurvesThrough(samples, StepSeconds, Tolerance);
+            for (int axis = 0; axis < fitted.Length; axis++) AnimationUtility.SetEditorCurve(pathClip, bindings[axis], fitted[axis]);
+        }
+
+        /// <summary>
+        /// How far the feet lead Kimi away from the planned path. The detour made until the next move is taken back little by
+        /// little during this move, so every move starts at its planned place, and so does the player after the cutscene.
+        /// </summary>
+        private static Vector3[] FollowFeet(Footing[] footings, IReadOnlyList<(float start, float end)> moves, float stepSeconds)
+        {
+            int last = footings.Length - 1;
+            var detours = new Vector3[footings.Length];
+            var walked = new float[footings.Length];
+            for (int i = 1; i <= last; i++)
+            {
+                detours[i] = detours[i - 1] - footings[i].Slide;
+                walked[i] = walked[i - 1] + Vector3.Distance(footings[i - 1].Anchor, footings[i].Anchor);
+            }
+
+            int StepAt(float time) => Mathf.Min(Mathf.RoundToInt(time / stepSeconds), last);
+            for (int m = 0; m < moves.Count; m++)
+            {
+                int start = StepAt(moves[m].start);
+                int end = StepAt(moves[m].end);
+                Vector3 rest = detours[m + 1 < moves.Count ? StepAt(moves[m + 1].start) : last];
+                for (int i = start + 1; i <= last; i++)
+                {
+                    detours[i] -= rest * Mathf.InverseLerp(walked[start], walked[end], walked[i]);
+                }
+            }
+
+            return detours;
+        }
+
+        /// <summary>Largest lift nearby, then averaged: never too low, and no jitter.</summary>
+        private static float SmoothLift(Footing[] footings, int index, float stepSeconds)
+        {
+            const int SmoothSteps = 1;
+            float time = index * stepSeconds;
+            if (IsFlying(time)) return 0f;
+
+            // The cabin and the meadow have their own ground, so this never looks across the flight between them.
+            float LiftAt(int near)
+            {
+                near = Mathf.Clamp(near, 0, footings.Length - 1);
+                float nearTime = near * stepSeconds;
+                bool isSameGround = !IsFlying(nearTime) && (nearTime < BurstTime) == (time < BurstTime);
+                return footings[isSameGround ? near : index].Lift;
+            }
+
+            float sum = 0f;
+            for (int a = -SmoothSteps; a <= SmoothSteps; a++)
+            {
+                float highest = float.MinValue;
+                for (int b = -SmoothSteps; b <= SmoothSteps; b++) highest = Mathf.Max(highest, LiftAt(index + a + b));
+                sum += highest;
+            }
+
+            return sum / (2 * SmoothSteps + 1);
+        }
+
+        /// <summary>Plays the cutscene once in the editor and measures every pose of Kimi's body.</summary>
+        private static Footing[] MeasureFootings(
+            PlayableDirector director, PlayerController player, Transform anchor, Transform door, Transform car1, float stepSeconds)
+        {
+            // Evaluating the Timeline poses the scene, so remember everything it touches.
+            var saved = new List<(Transform part, Vector3 position, Quaternion rotation, Vector3 scale)>();
+            foreach (Transform root in new[] { player.transform, anchor.parent, door })
+            {
+                foreach (Transform part in root.GetComponentsInChildren<Transform>(true))
+                {
+                    saved.Add((part, part.localPosition, part.localRotation, part.localScale));
+                }
+            }
+
+            var body = new BodyProbe(player.GetComponentInChildren<Animator>(true));
+            var cabinFloor = new Plane(car1.up, car1.TransformPoint(new Vector3(0f, CabinFloorY, 0f)));
+            var footings = new Footing[Mathf.FloorToInt(EndTime / stepSeconds) + 1];
+            Physics.SyncTransforms();
+            try
+            {
+                director.RebuildGraph();
+                for (int i = 0; i < footings.Length; i++)
+                {
+                    float time = i * stepSeconds;
+                    director.time = time;
+                    director.Evaluate();
+                    player.transform.SetPositionAndRotation(anchor.position, anchor.rotation);
+                    Plane ground = time < BurstTime ? cabinFloor : MeadowBelow(anchor.position);
+                    Vector3 slide = body.Measure(ground, out float lowest);
+
+                    // Knocked through the air, Kimi may be above the floor, but not in it.
+                    bool isThrown = time > Ram1Time && time < Ram1Time + ThrownSeconds;
+                    footings[i].Anchor = anchor.position;
+                    footings[i].Lift = isThrown ? Mathf.Max(0f, -lowest) : -lowest;
+                    footings[i].Slide = IsSlidingAllowed(time) ? Vector3.zero : slide;
+                }
+            }
+            finally
+            {
+                director.Stop();
+                director.time = 0.0;
+                foreach ((Transform part, Vector3 position, Quaternion rotation, Vector3 scale) in saved)
+                {
+                    part.localPosition = position;
+                    part.localRotation = rotation;
+                    part.localScale = scale;
+                }
+            }
+
+            return footings;
+        }
+
+        /// <summary>Finds the lowest point of a posed body, and how far its feet slide from one pose to the next.</summary>
+        private sealed class BodyProbe
+        {
+            /// <summary>Points of a foot this close to the ground carry the body.</summary>
+            private const float ContactHeight = 0.015f;
+            /// <summary>With lower hips Kimi sits, kneels or lies, so the feet do not carry the body.</summary>
+            private const float StandingHipsHeight = 0.65f;
+            /// <summary>A foot that moves farther than this between two poses is taking a step.</summary>
+            private const float MaxSlide = 0.045f;
+
+            private readonly Transform _hips;
+            private readonly Transform[] _parts;
+            private readonly Vector3[][] _vertices;
+            private readonly Transform[] _footBones;
+            /// <summary>The foot that each part belongs to, or -1.</summary>
+            private readonly int[] _footOfPart;
+            private readonly List<(int foot, Vector3 place, float height)> _soles = new List<(int, Vector3, float)>();
+            private readonly List<(int foot, Vector3 place, float height)> _lastSoles = new List<(int, Vector3, float)>();
+
+            public BodyProbe(Animator animator)
+            {
+                MeshFilter[] meshes = System.Array.FindAll(
+                    animator.GetComponentsInChildren<MeshFilter>(),
+                    part => part.sharedMesh != null && part.TryGetComponent(out Renderer partRenderer) && partRenderer.enabled);
+                _hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                _footBones = new[] { animator.GetBoneTransform(HumanBodyBones.LeftFoot), animator.GetBoneTransform(HumanBodyBones.RightFoot) };
+                _parts = System.Array.ConvertAll(meshes, mesh => mesh.transform);
+                _vertices = System.Array.ConvertAll(meshes, mesh => mesh.sharedMesh.vertices);
+                _footOfPart = System.Array.ConvertAll(_parts, part => System.Array.FindIndex(_footBones, part.IsChildOf));
+            }
+
+            /// <returns>How far the standing foot slid since the last call.</returns>
+            public Vector3 Measure(Plane ground, out float lowest)
+            {
+                _lastSoles.Clear();
+                _lastSoles.AddRange(_soles);
+                _soles.Clear();
+                lowest = float.MaxValue;
+                for (int p = 0; p < _parts.Length; p++)
+                {
+                    Matrix4x4 toWorld = _parts[p].localToWorldMatrix;
+                    foreach (Vector3 vertex in _vertices[p])
+                    {
+                        Vector3 place = toWorld.MultiplyPoint3x4(vertex);
+                        float height = ground.GetDistanceToPoint(place);
+                        lowest = Mathf.Min(lowest, height);
+                        if (_footOfPart[p] >= 0) _soles.Add((_footOfPart[p], place, height));
+                    }
+                }
+
+                // Heights are kept relative to the lowest point, because the path is lifted by that much.
+                for (int i = 0; i < _soles.Count; i++) _soles[i] = (_soles[i].foot, _soles[i].place, _soles[i].height - lowest);
+                if (ground.GetDistanceToPoint(_hips.position) - lowest < StandingHipsHeight) return Vector3.zero;
+
+                // The foot that moves least carries the body. The other one is dragged along, or is about to be lifted.
+                Vector3 slide = Vector3.positiveInfinity;
+                for (int foot = 0; foot < _footBones.Length; foot++)
+                {
+                    if (TryGetSlide(foot, out Vector3 footSlide) && footSlide.sqrMagnitude < slide.sqrMagnitude) slide = footSlide;
+                }
+
+                return slide.magnitude < MaxSlide ? Vector3.ProjectOnPlane(slide, ground.normal) : Vector3.zero;
+            }
+
+            private bool TryGetSlide(int foot, out Vector3 slide)
+            {
+                slide = Vector3.zero;
+                int touching = 0;
+                for (int i = 0; i < _lastSoles.Count; i++)
+                {
+                    if (_soles[i].foot != foot || _soles[i].height > ContactHeight || _lastSoles[i].height > ContactHeight) continue;
+                    slide += _soles[i].place - _lastSoles[i].place;
+                    touching++;
+                }
+
+                if (touching > 0) slide /= touching;
+                return touching > 0;
+            }
+        }
+
+        private static Plane MeadowBelow(Vector3 place)
+        {
+            const float Reach = 3f;
+            bool isHit = Physics.Raycast(
+                place + Vector3.up, Vector3.down, out RaycastHit hit, Reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            return new Plane(Vector3.up, isHit ? hit.point : place);
+        }
+
+        /// <summary>The walk played in reverse.</summary>
+        private static float SampleBackwards(AnimationCurve curve, float length, float time)
+        {
+            return curve.Evaluate(length - time);
+        }
+
+        /// <summary>
+        /// A foot swings forward in the walk and backward in the reversed walk. The middle of both lifts it and puts it down
+        /// where it was.
+        /// </summary>
+        private static float SampleOnSpot(AnimationCurve curve, float length, float time)
+        {
+            return 0.5f * (curve.Evaluate(time) + curve.Evaluate(Mathf.Repeat(length * 0.5f - time, length)));
+        }
+
+        /// <summary>Makes a new humanoid clip by reading the curves of a walk loop in another order.</summary>
+        private static AnimationClip BuildStepClip(
+            AnimationClip source, string clipName, System.Func<AnimationCurve, float, float, float> sample)
+        {
+            const float KeysPerSecond = 15f;
+            const float Tolerance = 0.002f;
+            if (source == null) return null;
+
+            var clip = new AnimationClip { name = clipName, frameRate = source.frameRate };
+            float length = source.length;
+            int steps = Mathf.RoundToInt(length * KeysPerSecond);
+            foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(source))
+            {
+                AnimationCurve original = AnimationUtility.GetEditorCurve(source, binding);
+                var samples = new float[steps + 1];
+                for (int i = 0; i <= steps; i++) samples[i] = sample(original, length, length * i / steps);
+                AnimationUtility.SetEditorCurve(clip, binding, CurvesThrough(new[] { samples }, length / steps, Tolerance)[0]);
+            }
+
+            AnimationUtility.SetAnimationClipSettings(clip, AnimationUtility.GetAnimationClipSettings(source));
+
+            // An existing asset is refilled, so everything that uses it stays linked.
+            string path = $"{ClipsFolder}/{clipName}.anim";
+            var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(clip, path);
+                return clip;
+            }
+
+            EditorUtility.CopySerialized(clip, existing);
+            Object.DestroyImmediate(clip);
+            return existing;
+        }
+
+        /// <summary>
+        /// Makes one curve through each row of evenly spaced samples. The curves share their keys, and only have those
+        /// that they need to stay within the tolerance, which keeps the clip files small.
+        /// </summary>
+        private static AnimationCurve[] CurvesThrough(float[][] samples, float stepSeconds, float tolerance)
+        {
+            int last = samples[0].Length - 1;
+            var needed = new SortedSet<int> { 0, last };
+            void AddKeysBetween(int from, int to)
+            {
+                int worst = -1;
+                float worstError = tolerance;
+                for (int i = from + 1; i < to; i++)
+                {
+                    foreach (float[] values in samples)
+                    {
+                        float straight = Mathf.Lerp(values[from], values[to], (i - from) / (float)(to - from));
+                        float error = Mathf.Abs(values[i] - straight);
+                        if (error <= worstError) continue;
+                        worstError = error;
+                        worst = i;
+                    }
+                }
+
+                if (worst < 0) return;
+                needed.Add(worst);
+                AddKeysBetween(from, worst);
+                AddKeysBetween(worst, to);
+            }
+
+            AddKeysBetween(0, last);
+            return System.Array.ConvertAll(samples, values =>
+            {
+                var curve = new AnimationCurve(needed.Select(i => new Keyframe(i * stepSeconds, values[i])).ToArray());
+                for (int i = 0; i < curve.length; i++)
+                {
+                    AnimationUtility.SetKeyLeftTangentMode(curve, i, AnimationUtility.TangentMode.Linear);
+                    AnimationUtility.SetKeyRightTangentMode(curve, i, AnimationUtility.TangentMode.Linear);
+                }
+
+                return curve;
+            });
+        }
+
         /// <summary>Keeps a camera pointed at a target, softly.</summary>
         private static void Aim(CinemachineCamera vcam, Transform target, Vector2 screenPosition, float damping)
         {
@@ -585,9 +1152,25 @@ namespace LostInFolds.Editor
             return scraps;
         }
 
-        private static float YawTo(Vector3 from, Vector3 to)
+        private static float YawOf(Vector3 direction)
         {
-            return Mathf.Atan2(to.x - from.x, to.z - from.z) * Mathf.Rad2Deg;
+            return Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>A direction along the tilted cabin floor.</summary>
+        private static Vector3 CabinDirection(Transform car1, float yaw)
+        {
+            return car1.TransformDirection(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
+        }
+
+        /// <summary>A fixed camera inside the carriage. Both places are local to the carriage.</summary>
+        private static CinemachineCamera CreateCabinVcam(
+            Transform parent, string name, Transform car1, Vector3 from, Vector3 lookAt,
+            float fov, NoiseSettings noise, float amplitude, float frequency)
+        {
+            Vector3 position = car1.TransformPoint(from);
+            Quaternion rotation = Quaternion.LookRotation(car1.TransformPoint(lookAt) - position, Vector3.up);
+            return CreateVcam(parent, name, position, rotation, fov, noise, amplitude, frequency);
         }
 
         private static AnimationClip BuildVcamDollyClip(Vector3 p0, Quaternion r0, Vector3 p1, Quaternion r1, float duration)
@@ -671,26 +1254,22 @@ namespace LostInFolds.Editor
             }
         }
 
-        private static void AddAnimClip(
+        private static TimelineClip AddAnimClip(
             AnimationTrack track,
             AnimationClip animClip,
             string label,
             double start,
             double duration,
             float timeScale,
-            double easeIn,
-            double easeOut,
-            double clipIn = 0.0)
+            double clipIn)
         {
-            if (animClip == null) return;
+            if (animClip == null) return null;
             TimelineClip clip = track.CreateClip(animClip);
             clip.displayName = label;
             clip.start = start;
             clip.duration = duration;
             clip.clipIn = clipIn;
             clip.timeScale = timeScale;
-            clip.easeInDuration = easeIn;
-            clip.easeOutDuration = easeOut;
 
             var playAsset = clip.asset as AnimationPlayableAsset;
             if (playAsset != null)
@@ -698,6 +1277,35 @@ namespace LostInFolds.Editor
                 playAsset.removeStartOffset = true;
                 playAsset.applyFootIK = true;
             }
+
+            return clip;
+        }
+
+        /// <summary>Where two clips overlap, the first one fades out exactly while the second one fades in.</summary>
+        private static void BlendOverlaps(AnimationTrack track)
+        {
+            TimelineClip previous = null;
+            foreach (TimelineClip clip in track.GetClips().OrderBy(clip => clip.start))
+            {
+                if (previous != null)
+                {
+                    double overlap = System.Math.Max(0.0, previous.end - clip.start);
+                    previous.easeOutDuration = overlap;
+                    clip.easeInDuration = overlap;
+                }
+
+                previous = clip;
+            }
+        }
+
+        /// <summary>Sets the speed of a walk loop so that it is at the given moments halfway through its two blends.</summary>
+        private static void FitSteps(TimelineClip clip, float from, float to)
+        {
+            double loop = clip.clipAssetDuration;
+            double seconds = clip.duration - 0.5 * (clip.easeInDuration + clip.easeOutDuration);
+            clip.timeScale = (to - from) * loop / seconds;
+            double clipIn = from * loop - 0.5 * clip.easeInDuration * clip.timeScale;
+            clip.clipIn = clipIn >= 0.0 ? clipIn : clipIn + loop;
         }
 
         private static AnimationClip LoadClip(string fbxPath, string clipName)
