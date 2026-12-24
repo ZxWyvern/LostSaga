@@ -2551,7 +2551,7 @@ Transform:
   m_GameObject: {fileID: 636847086}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.1, z: 0.65}
+  m_LocalPosition: {x: 0, y: 0.2, z: 0.65}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5529,10 +5529,6 @@ PrefabInstance:
       propertyPath: _gameManager
       value: 
       objectReference: {fileID: 2010412478}
-    - target: {fileID: 1765612073775997913, guid: d18a4dc186badeb6194836eb0d6b003c, type: 3}
-      propertyPath: _muzzlePoint
-      value: 
-      objectReference: {fileID: 636847087}
     - target: {fileID: 1765612073775997913, guid: d18a4dc186badeb6194836eb0d6b003c, type: 3}
       propertyPath: _playerHealth
       value: 

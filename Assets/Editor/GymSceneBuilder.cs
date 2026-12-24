@@ -384,7 +384,7 @@ namespace LostInFolds.Editor
 
             var muzzle = new GameObject("MuzzlePoint").transform;
             muzzle.SetParent(go.transform, false);
-            muzzle.localPosition = new Vector3(0f, 0.1f, 0.65f);
+            muzzle.localPosition = new Vector3(0f, 0.2f, 0.65f);
 
             var slashOrigin = new GameObject("SlashOrigin").transform;
             slashOrigin.SetParent(go.transform, false);
@@ -480,7 +480,6 @@ namespace LostInFolds.Editor
             SetObjField(combatView, "_playerHealth", player.GetComponent<PlayerHealth>());
             SetObjField(combatView, "_staplePistol", player.GetComponent<StaplePistol>());
             SetObjField(combatView, "_rulerSlash", player.GetComponent<RulerSlash>());
-            SetObjField(combatView, "_muzzlePoint", player.transform.Find("MuzzlePoint"));
             SetObjField(combatView, "_accessibilitySettings", accessibility);
             SetObjField(combatView, "_gameManager", gameManager);
             return kimi;
