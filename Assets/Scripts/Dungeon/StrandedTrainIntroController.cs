@@ -49,6 +49,8 @@ namespace LostInFolds.Dungeon
         [Tooltip("Turns off the flash and the camera shake when the player asked for that.")]
         [SerializeField] private AccessibilitySettings accessibilitySettings;
         [SerializeField, Min(0f)] private float jamShake = 0.8f;
+        [SerializeField, Min(0f)] private float ram1Shake = 1.35f;
+        [SerializeField, Min(0f)] private float ram2Shake = 2.10f;
         [SerializeField, Min(0f)] private float burstShake = 3.2f;
         [SerializeField, Min(0f)] private float landingShake = 1.4f;
         [SerializeField, Min(0.1f)] private float shakeFadePerSecond = 5f;
@@ -61,27 +63,33 @@ namespace LostInFolds.Dungeon
         [SerializeField] private AudioClip sparkBurstClip;
         [SerializeField] private AudioClip suspenseBgmClip;
 
+        /// <summary>Timeline section for FPP ceiling eyelid-blink wakeup.</summary>
+        public const float FppBlinkStart = 3.80f;
+        public const float FppBlinkEnd = 8.00f;
+
         /// <summary>Timeline section that repeats while Kimi waits at the panel. As long as the idle clip, so the loop is seamless.</summary>
-        public const float WaitLoopStart = 14.5f;
-        public const float WaitLoopEnd = 17.0f;
+        public const float WaitLoopStart = 17.90f;
+        public const float WaitLoopEnd = 20.40f;
 
         private const float SubtitleFadeSeconds = 0.3f;
         private const float FlashSeconds = 0.45f;
         private const float FlashAlpha = 0.7f;
-        private const float MusicFadeOutTime = 28.5f;
-        private const float LetterboxCloseTime = 29.2f;
+        private const float MusicFadeOutTime = 43.0f;
+        private const float LetterboxCloseTime = 43.7f;
         private const float LetterboxCloseSeconds = 1.6f;
         /// <summary>Share of the screen height covered by each bar.</summary>
         private const float LetterboxHeight = 0.09f;
 
         private static readonly (float start, float end, string text)[] Subtitles =
         {
-            (2.4f, 6.2f, "...Kepalaku... apa kereta ini baru saja terjatuh?"),
-            (7.0f, 10.0f, "Sistem kendali hancur... aku harus cari jalan keluar."),
-            (11.0f, 14.3f, "Panel darurat pintu airlock masih menyala — coba tekan tombolnya!"),
-            (18.1f, 19.9f, "Macet! Harus kudobrak..."),
-            (21.3f, 23.3f, "Ugh... kakiku lemas... syukurlah aku masih hidup."),
-            (23.6f, 26.6f, "Langit... padang rumput kertas?! Tempat apa ini...?")
+            (4.5f, 7.8f, "...Kepalaku... apa kereta ini baru saja terjatuh?"),
+            (10.2f, 13.3f, "Sistem kendali hancur... aku harus cari jalan keluar."),
+            (14.3f, 17.6f, "Panel darurat pintu airlock masih menyala — coba tekan tombolnya!"),
+            (21.4f, 23.1f, "Macet! Harus kudobrak..."),
+            (23.8f, 27.2f, "Agh... pintu besinya keras sekali!"),
+            (29.7f, 31.8f, "Engselnya mulai goyah... satu kali lagi!"),
+            (34.1f, 37.1f, "Ugh... kakiku lemas... syukurlah aku masih hidup."),
+            (37.7f, 40.7f, "Langit... padang rumput kertas?! Tempat apa ini...?")
         };
 
         private static readonly Color WarmCreamColor = new Color(0.957f, 0.922f, 0.867f, 1f);
@@ -111,8 +119,11 @@ namespace LostInFolds.Dungeon
 
         private Canvas _uiCanvas;
         private Image _fadeOverlay;
+        private RectTransform _eyelidTop;
+        private RectTransform _eyelidBottom;
         private RectTransform _topBar;
         private RectTransform _bottomBar;
+        private Renderer[] _kimiRenderers;
         private CinemachineBasicMultiChannelPerlin[] _cameraNoises;
         private float[] _cameraNoiseAmplitudes;
         private float _shake;
@@ -143,6 +154,7 @@ namespace LostInFolds.Dungeon
                 _characterController = player.GetComponent<CharacterController>();
                 _paperBacking = player.GetComponentInChildren<PaperBackingView>(true);
                 _kimiAnimator = player.GetComponentInChildren<Animator>(true);
+                _kimiRenderers = player.GetComponentsInChildren<Renderer>(true);
             }
 
             if (mainCamera == null) mainCamera = Camera.main;
@@ -266,6 +278,18 @@ namespace LostInFolds.Dungeon
         // -------------------------------------------------------------------------
         // TIMELINE SIGNAL RECEIVER CALLBACKS
         // -------------------------------------------------------------------------
+        public void OnFppBlinkStartSignal()
+        {
+            if (!_isPlaying) return;
+            SetKimiRenderersVisible(false);
+        }
+
+        public void OnFppBlinkEndSignal()
+        {
+            if (!_isPlaying) return;
+            SetKimiRenderersVisible(true);
+        }
+
         public void OnSparkBurstSignal()
         {
             if (!_isPlaying || _sparkTriggered) return;
@@ -302,6 +326,25 @@ namespace LostInFolds.Dungeon
             PlayOneShot(sparkBurstClip, 0.5f);
             _fireFlashBoost = 1.5f;
             _shake = jamShake;
+        }
+
+        public void OnRamHit1Signal()
+        {
+            if (!_isPlaying) return;
+            PlayOneShot(doorOpenBurstClip, 0.85f);
+            PlayOneShot(sparkBurstClip, 0.55f);
+            _fireFlashBoost = 1.8f;
+            _shake = ram1Shake;
+        }
+
+        public void OnRamHit2Signal()
+        {
+            if (!_isPlaying) return;
+            PlayOneShot(doorOpenBurstClip, 0.95f);
+            PlayOneShot(sparkBurstClip, 0.75f);
+            _fireFlashBoost = 2.4f;
+            _shake = ram2Shake;
+            if (doorScraps != null) doorScraps.Play();
         }
 
         public void OnDoorBurstSignal()
@@ -388,8 +431,8 @@ namespace LostInFolds.Dungeon
                 cockpitFireLight.intensity = _baseFireIntensity * (Mathf.Lerp(0.6f, 1.35f, flicker) + _fireFlashBoost);
             }
 
-            float targetCutoff = _sparkTriggered ? 22000f : Mathf.Lerp(340f, 800f, Mathf.Clamp01((float)tlTime / 4.5f));
-            SetAudioLowPassCutoff(Mathf.MoveTowards(_currentCutoff, targetCutoff, dt * (_sparkTriggered ? 42000f : 320f)));
+            float targetCutoff = _sparkTriggered ? 22000f : Mathf.Lerp(340f, 780f, Mathf.Clamp01((float)tlTime / FppBlinkEnd));
+            SetAudioLowPassCutoff(Mathf.MoveTowards(_currentCutoff, targetCutoff, dt * (_sparkTriggered ? 42000f : 300f)));
 
             if (!_shaderSwapped && t >= _nextAlarmBeepTime)
             {
@@ -437,6 +480,7 @@ namespace LostInFolds.Dungeon
                 }
             }
 
+            UpdateEyelids((float)tlTime);
             UpdateLetterbox((float)tlTime);
             foreach ((float start, float end, string text) in Subtitles)
             {
@@ -449,6 +493,40 @@ namespace LostInFolds.Dungeon
             }
 
             SetSubtitle(string.Empty, 0f);
+        }
+
+        private void UpdateEyelids(float time)
+        {
+            if (_eyelidTop == null || _eyelidBottom == null) return;
+            if (time < FppBlinkStart || time >= FppBlinkEnd)
+            {
+                _eyelidTop.anchorMin = new Vector2(0f, 1f);
+                _eyelidBottom.anchorMax = new Vector2(1f, 0f);
+                return;
+            }
+
+            // Groggy 3-blink curve (0 = fully open, 1 = fully shut)
+            float u = time - FppBlinkStart;
+            float shut;
+            if (u < 0.75f) shut = Mathf.Lerp(1.0f, 0.48f, Mathf.SmoothStep(0f, 1f, u / 0.75f));
+            else if (u < 1.25f) shut = Mathf.Lerp(0.48f, 0.96f, Mathf.SmoothStep(0f, 1f, (u - 0.75f) / 0.50f));
+            else if (u < 2.15f) shut = Mathf.Lerp(0.96f, 0.26f, Mathf.SmoothStep(0f, 1f, (u - 1.25f) / 0.90f));
+            else if (u < 2.48f) shut = Mathf.Lerp(0.26f, 0.92f, Mathf.SmoothStep(0f, 1f, (u - 2.15f) / 0.33f));
+            else if (u < 3.15f) shut = Mathf.Lerp(0.92f, 0.0f, Mathf.SmoothStep(0f, 1f, (u - 2.48f) / 0.67f));
+            else shut = 0f;
+
+            float halfCover = 0.52f * Mathf.Clamp01(shut);
+            _eyelidTop.anchorMin = new Vector2(0f, 1f - halfCover);
+            _eyelidBottom.anchorMax = new Vector2(1f, halfCover);
+        }
+
+        private void SetKimiRenderersVisible(bool visible)
+        {
+            if (_kimiRenderers == null) return;
+            for (int i = 0; i < _kimiRenderers.Length; i++)
+            {
+                if (_kimiRenderers[i] != null) _kimiRenderers[i].enabled = visible;
+            }
         }
 
         private void UpdateLetterbox(float time)
@@ -506,6 +584,7 @@ namespace LostInFolds.Dungeon
         private void RestoreGameplayState()
         {
             ApplyCutsceneShaderState(false);
+            SetKimiRenderersVisible(true);
             if (cinemachineBrain != null) cinemachineBrain.enabled = false;
             if (carriageCollider != null) carriageCollider.enabled = true;
             if (_characterController != null) _characterController.enabled = true;
@@ -655,6 +734,9 @@ namespace LostInFolds.Dungeon
             _fadeOverlay = imgGo.AddComponent<Image>();
             _fadeOverlay.color = new Color(0.03f, 0.03f, 0.05f, 1f);
             _fadeOverlay.raycastTarget = false;
+
+            _eyelidTop = CreateBar(canvasGo.transform, "EyelidTop", new Vector2(0f, 1f), Vector2.one);
+            _eyelidBottom = CreateBar(canvasGo.transform, "EyelidBottom", Vector2.zero, new Vector2(1f, 0f));
 
             _topBar = CreateBar(canvasGo.transform, "LetterboxTop", new Vector2(0f, 1f - LetterboxHeight), Vector2.one);
             _bottomBar = CreateBar(canvasGo.transform, "LetterboxBottom", Vector2.zero, new Vector2(1f, LetterboxHeight));
